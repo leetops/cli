@@ -1,0 +1,15 @@
+# Secrets
+.env*
+!.env.example
+.dev.vars
+*.pem
+*.key
+
+# OS
+.DS_Store
+
+# Go
+bin/
+dist/
+coverage.out
+*.test
