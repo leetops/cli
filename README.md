@@ -22,7 +22,7 @@ Command-line client for [LeetOps](https://github.com/leetops): troubleshooting c
 
 - Scenarios run locally. There is no hosted sandbox and no account is needed to play.
 - Progress is stored locally in `~/.leetops/`.
-- The scenario manifest schema lives in this repository.
+- The scenario manifest schema lives in [`manifest/scenario.schema.json`](manifest/scenario.schema.json).
 
 ## Related repositories
 

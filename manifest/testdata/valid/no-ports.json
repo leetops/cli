@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "0002",
+  "title": "Disco lleno",
+  "category": "linux-storage",
+  "difficulty": "hard",
+  "estimated_minutes": 1,
+  "image": "scenario:dev",
+  "checks": [{ "name": "space", "exec": { "command": ["true"] } }],
+  "hints": ["Mira el uso del disco."],
+  "root_cause": "Un registro sin rotación."
+}

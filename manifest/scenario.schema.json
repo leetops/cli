@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeetOps scenario manifest",
+  "description": "Metadata, checks, hints and root cause of a scenario. Two rules are not expressed here and are enforced by the CLI: check names are unique, and every port used by an http or tcp check is listed in ports.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "category",
+    "difficulty",
+    "estimated_minutes",
+    "image",
+    "checks",
+    "hints",
+    "root_cause"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of the manifest format.",
+      "const": 1
+    },
+    "id": {
+      "description": "Four-digit scenario identifier. Quote it in YAML, so that it stays a string.",
+      "type": "string",
+      "pattern": "^[0-9]{4}$"
+    },
+    "title": { "$ref": "#/$defs/text" },
+    "category": {
+      "description": "Topic of the scenario, for example linux or networking.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "difficulty": { "enum": ["easy", "medium", "hard"] },
+    "estimated_minutes": { "type": "integer", "minimum": 1 },
+    "image": {
+      "description": "Container image reference.",
+      "type": "string",
+      "pattern": "^\\S+$"
+    },
+    "ports": {
+      "description": "Container ports the player can reach from the host.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/port" }
+    },
+    "checks": {
+      "description": "The scenario is solved when every check passes.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/check" }
+    },
+    "hints": {
+      "description": "Hints in the order they are revealed.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "root_cause": { "$ref": "#/$defs/text" }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "oneOf": [
+        { "required": ["http"] },
+        { "required": ["tcp"] },
+        { "required": ["exec"] }
+      ],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "http": {
+          "description": "Passes when a GET request returns the expected status and, if set, the body contains the given text.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["port", "path", "status"],
+          "properties": {
+            "port": { "$ref": "#/$defs/port" },
+            "path": { "type": "string", "pattern": "^/" },
+            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "contains": { "type": "string" }
+          }
+        },
+        "tcp": {
+          "description": "Passes when the port accepts a connection.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["port"],
+          "properties": { "port": { "$ref": "#/$defs/port" } }
+        },
+        "exec": {
+          "description": "Passes when the command exits with status 0 inside the container.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "properties": {
+            "command": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

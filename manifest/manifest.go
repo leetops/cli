@@ -1,0 +1,110 @@
+// Package manifest defines the scenario manifest and validates it.
+package manifest
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+)
+
+// SchemaVersion is the manifest format version supported by this package.
+const SchemaVersion = 1
+
+//go:embed scenario.schema.json
+var schema []byte
+
+// Schema returns the JSON schema of the manifest.
+func Schema() []byte {
+	return bytes.Clone(schema)
+}
+
+// Manifest describes a scenario.
+type Manifest struct {
+	SchemaVersion    int        `json:"schema_version"`
+	ID               string     `json:"id"`
+	Title            string     `json:"title"`
+	Category         string     `json:"category"`
+	Difficulty       Difficulty `json:"difficulty"`
+	EstimatedMinutes int        `json:"estimated_minutes"`
+	Image            string     `json:"image"`
+	Ports            []int      `json:"ports,omitempty"`
+	Checks           []Check    `json:"checks"`
+	Hints            []string   `json:"hints"`
+	RootCause        string     `json:"root_cause"`
+}
+
+// Difficulty is the difficulty level of a scenario.
+type Difficulty string
+
+// Supported difficulty levels.
+const (
+	Easy   Difficulty = "easy"
+	Medium Difficulty = "medium"
+	Hard   Difficulty = "hard"
+)
+
+// Check is one condition of a solved scenario. Exactly one of HTTP, TCP and
+// Exec is set.
+type Check struct {
+	Name string     `json:"name"`
+	HTTP *HTTPCheck `json:"http,omitempty"`
+	TCP  *TCPCheck  `json:"tcp,omitempty"`
+	Exec *ExecCheck `json:"exec,omitempty"`
+}
+
+// HTTPCheck passes when a GET request returns Status and the body contains
+// Contains.
+type HTTPCheck struct {
+	Port     int    `json:"port"`
+	Path     string `json:"path"`
+	Status   int    `json:"status"`
+	Contains string `json:"contains,omitempty"`
+}
+
+// TCPCheck passes when Port accepts a connection.
+type TCPCheck struct {
+	Port int `json:"port"`
+}
+
+// ExecCheck passes when Command exits with status 0 inside the container.
+type ExecCheck struct {
+	Command []string `json:"command"`
+}
+
+// ParseJSON decodes and validates a manifest in JSON form. Unknown fields,
+// duplicate fields and null values are errors.
+func ParseJSON(data []byte) (*Manifest, error) {
+	if err := rejectNull(data); err != nil {
+		return nil, fmt.Errorf("decode manifest: %w", err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(data, &m, json.RejectUnknownMembers(true)); err != nil {
+		return nil, fmt.Errorf("decode manifest: %w", err)
+	}
+	if err := m.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid manifest: %w", err)
+	}
+	return &m, nil
+}
+
+// rejectNull reports null values, which would otherwise decode as if the field
+// were absent.
+func rejectNull(data []byte) error {
+	dec := jsontext.NewDecoder(bytes.NewReader(data))
+	for {
+		tok, err := dec.ReadToken()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if tok.Kind() == 'n' {
+			return fmt.Errorf("null is not allowed at %q", dec.StackPointer())
+		}
+	}
+}
