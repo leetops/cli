@@ -14,6 +14,9 @@ import (
 // SchemaVersion is the manifest format version supported by this package.
 const SchemaVersion = 1
 
+// ErrNewerSchema means that the manifest needs a newer version of the CLI.
+var ErrNewerSchema = errors.New("the manifest uses a newer schema_version than this program supports")
+
 //go:embed scenario.schema.json
 var schema []byte
 
@@ -22,19 +25,26 @@ func Schema() []byte {
 	return bytes.Clone(schema)
 }
 
-// Manifest describes a scenario.
+// Manifest describes a scenario as its author writes it. The number and the
+// image are not part of it: they are assigned when the scenario is published.
 type Manifest struct {
 	SchemaVersion    int        `json:"schema_version"`
-	ID               string     `json:"id"`
 	Title            string     `json:"title"`
 	Category         string     `json:"category"`
 	Difficulty       Difficulty `json:"difficulty"`
 	EstimatedMinutes int        `json:"estimated_minutes"`
-	Image            string     `json:"image"`
+	Author           string     `json:"author,omitempty"`
 	Ports            []int      `json:"ports,omitempty"`
 	Checks           []Check    `json:"checks"`
 	Hints            []string   `json:"hints"`
-	RootCause        string     `json:"root_cause"`
+	RootCause        RootCause  `json:"root_cause"`
+}
+
+// RootCause is the question asked once every check passes. Options maps an
+// identifier to its text, and Answer is the identifier of the right option.
+type RootCause struct {
+	Options map[string]string `json:"options"`
+	Answer  string            `json:"answer"`
 }
 
 // Difficulty is the difficulty level of a scenario.
@@ -78,17 +88,26 @@ type ExecCheck struct {
 // ParseJSON decodes and validates a manifest in JSON form. Unknown fields,
 // duplicate fields and null values are errors.
 func ParseJSON(data []byte) (*Manifest, error) {
-	if err := rejectNull(data); err != nil {
+	var m Manifest
+	if err := DecodeStrict(data, &m); err != nil {
 		return nil, fmt.Errorf("decode manifest: %w", err)
 	}
-	var m Manifest
-	if err := json.Unmarshal(data, &m, json.RejectUnknownMembers(true)); err != nil {
-		return nil, fmt.Errorf("decode manifest: %w", err)
+	if m.SchemaVersion > SchemaVersion {
+		return nil, ErrNewerSchema
 	}
 	if err := m.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid manifest: %w", err)
 	}
 	return &m, nil
+}
+
+// DecodeStrict decodes JSON into v. Unknown fields, duplicate fields and null
+// values are errors.
+func DecodeStrict(data []byte, v any) error {
+	if err := rejectNull(data); err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v, json.RejectUnknownMembers(true))
 }
 
 // rejectNull reports null values, which would otherwise decode as if the field
