@@ -213,8 +213,10 @@ func networkReason(err error, port int, timeout *Reason) *Reason {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded) || ok && netErr.Timeout():
 		return timeout
-	case errors.Is(err, io.EOF), errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.ECONNRESET),
-		strings.Contains(err.Error(), "connection was forcibly closed"): // Windows
+	case errors.Is(err, io.EOF), errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE),
+		strings.Contains(err.Error(), "server closed idle connection"),  // closed before the request was sent
+		strings.Contains(err.Error(), "connection was forcibly closed"), // Windows
+		strings.Contains(err.Error(), "connection was aborted"):         // Windows
 		return &Reason{Key: "check.refused", Args: []any{"port", port}}
 	}
 	return &Reason{Key: "check.no_response", Args: []any{"port", port}}

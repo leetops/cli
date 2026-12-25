@@ -1,11 +1,15 @@
 package engine
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -101,6 +105,34 @@ func TestCheckTCP(t *testing.T) {
 	} {
 		if got := key(checkTCP(t.Context(), 80, tc.port, timeout)); got != tc.want {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// The connection may close before, during or after the request is sent. The
+// player must read the same reason every time.
+func TestCheckHTTPClosedPort(t *testing.T) {
+	closed := listen(t, func(c net.Conn) { _ = c.Close() })
+	for range 300 {
+		if got := key(checkHTTP(t.Context(), manifest.HTTPCheck{Path: "/", Status: 200}, closed, timeout)); got != "check.refused" {
+			t.Fatalf("got %q", got)
+		}
+	}
+}
+
+func TestNetworkReason(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{&url.Error{Err: io.EOF}, "check.refused"},
+		{&url.Error{Err: syscall.EPIPE}, "check.refused"},
+		{&url.Error{Err: errors.New("http: server closed idle connection")}, "check.refused"},
+		{&url.Error{Err: errors.New("malformed HTTP response")}, "check.no_response"},
+		{&url.Error{Err: context.DeadlineExceeded}, "check.timeout"},
+	} {
+		if got := key(networkReason(tc.err, 80, timeout)); got != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.err, got, tc.want)
 		}
 	}
 }

@@ -128,6 +128,7 @@ func Build(ctx context.Context, image string, files map[string][]byte) error {
 	var archive bytes.Buffer
 	w := tar.NewWriter(&archive)
 	folders := make(map[string]bool)
+	now := time.Now()
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		var parents []string
 		for dir := path.Dir(name); dir != "." && !folders[dir]; dir = path.Dir(dir) {
@@ -135,7 +136,7 @@ func Build(ctx context.Context, image string, files map[string][]byte) error {
 			parents = append(parents, dir)
 		}
 		for _, dir := range slices.Backward(parents) {
-			if err := w.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: dir + "/", Mode: 0o755}); err != nil {
+			if err := w.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: dir + "/", Mode: 0o755, ModTime: now}); err != nil {
 				return err
 			}
 		}
@@ -143,7 +144,7 @@ func Build(ctx context.Context, image string, files map[string][]byte) error {
 		if bytes.HasPrefix(files[name], []byte("#!")) {
 			mode = 0o755
 		}
-		if err := w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: mode, Size: int64(len(files[name]))}); err != nil {
+		if err := w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: mode, ModTime: now, Size: int64(len(files[name]))}); err != nil {
 			return err
 		}
 		if _, err := w.Write(files[name]); err != nil {
