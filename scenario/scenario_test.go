@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -88,8 +89,14 @@ func TestLoadHostile(t *testing.T) {
 		}, "not links"},
 		{"unknown file", file("notes.txt", "x"), "notes.txt: unknown file"},
 		{"hidden file", file(".env", "x"), "file names use only"},
-		{"file name with a line break", file("a\nb", "x"), "file names use only"},
+		{"file name with a line break", func(t *testing.T, dir string) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows does not allow the name")
+			}
+			write(t, dir, "a\nb", "x")
+		}, "file names use only"},
 		{"option as a file name", file("-x", "x"), "file names use only"},
+		{"windows line breaks", file("app.py", "a\r\nb"), "use Unix line breaks"},
 		{"binary", file("app.py", "\x7fELF\x00"), "only UTF-8 text"},
 		{"escape sequence in the brief", file(BriefFile, "\x1b]0;x\x07"), "only UTF-8 text"},
 		{"reordered text in a script", file("app.py", "# \u202e"), "only UTF-8 text"},

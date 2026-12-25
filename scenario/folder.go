@@ -196,6 +196,9 @@ func readFiles(dir string) (map[string][]byte, error) {
 		if err != nil {
 			return err
 		}
+		if strings.Contains(string(data), "\r\n") {
+			return fmt.Errorf("%s: use Unix line breaks (LF), not Windows ones (CRLF)", name)
+		}
 		if !isText(data) {
 			return fmt.Errorf("%s: only UTF-8 text files are allowed, without control characters", name)
 		}

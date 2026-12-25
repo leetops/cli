@@ -29,6 +29,7 @@ jobs:
   # The tests that need Docker are skipped here.
   other-systems:
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}

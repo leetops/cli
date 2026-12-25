@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -95,6 +96,9 @@ func TestLocalProblems(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	p.expect(1, "Docker is not installed", "", "start", "1")
+	if runtime.GOOS == "windows" {
+		return // the fake command is a shell script
+	}
 	script := "#!/bin/sh\necho 'Cannot connect to the Docker daemon at unix:///x. Is the docker daemon running?' >&2\nexit 1\n"
 	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o700); err != nil { //nolint:gosec // a fake command
 		t.Fatal(err)
