@@ -2,31 +2,67 @@
 
 Command-line client for [LeetOps](https://github.com/leetops): troubleshooting challenges for DevOps, SRE and security engineers. Each scenario is a broken system that runs in Docker on your own machine. You find the root cause and fix it, and the CLI checks the result.
 
-> **Status:** pre-beta, under active development on the `beta` branch. No release is available yet.
+> **Status:** pre-beta, under active development on the `beta` branch. No release and no published scenarios are available yet.
 
-## Planned commands (v0.1.0-beta.1)
+## Install
+
+It needs [Docker](https://docs.docker.com/get-docker/) and Go 1.27.4 or later.
+
+```sh
+go install github.com/leetops/cli/cmd/leetops@beta
+```
+
+If the shell does not find `leetops`, add Go's folder to the path: `export PATH="$PATH:$(go env GOPATH)/bin"`.
+
+Until the scenarios are published, build them on your computer as the README of [`leetops/scenarios`](https://github.com/leetops/scenarios) explains.
+
+## Play
+
+```sh
+leetops list          # browse scenarios
+leetops start 0001    # open one, you land in a shell inside the broken system
+exit                  # leave the shell, the scenario keeps running
+leetops check         # check your fix, then choose the root cause
+leetops stop          # close it and clean up
+```
 
 | Command | Description |
 |---|---|
-| `leetops list` | List the available scenarios |
-| `leetops start <id>` | Start a scenario |
-| `leetops check` | Check whether the running scenario is fixed |
-| `leetops stop` | Stop the scenario and clean up its containers |
+| `leetops list` | List the scenarios. The solved ones are green |
+| `leetops start <id>` | Start a scenario from a clean container |
+| `leetops check` | Check the fix. Exits with 1 while the scenario is broken |
+| `leetops hint` | Show the hints, one at a time |
+| `leetops shell` | Go back into the open scenario |
+| `leetops stop` | Remove the container and its image |
+| `leetops postmortem [id]` | Read what happened, once solved |
+| `leetops new <slug>` | Create a scenario folder |
+| `leetops test <folder>` | Check that a scenario starts broken and that its solution works |
 
-## Requirements
+One scenario is open at a time. `leetops start ./folder` plays a scenario that is not published.
 
-- Docker
-- Go 1.27 or later, to build from source
+| Option | Variable | Description |
+|---|---|---|
+| `--catalog` | `LEETOPS_CATALOG` | Address or folder of the catalog |
+| `--lang` | `LEETOPS_LANG` | Language. Only `en` for now |
+| `--yes` | | Discard the open scenario without asking |
+| | `LEETOPS_HOME` | Folder of the local state, `~/.leetops` by default |
 
-## Design
+## Safety
 
-- Scenarios run locally. There is no hosted sandbox and no account is needed to play.
-- Progress is stored locally in `~/.leetops/`.
-- The scenario manifest schema lives in [`manifest/scenario.schema.json`](manifest/scenario.schema.json).
+Scenarios run without privileges, volumes or access to the Docker socket, with limited memory, CPU and processes, and their ports are open only on `127.0.0.1`. The manifest cannot change this. Containers share the kernel of the host and can reach the internet, so Docker is not a perfect sandbox: start local folders only if you trust their author.
 
-## Related repositories
+This version cannot check image signatures yet, so it refuses to run published images. It only runs images built on your computer.
 
-- [`leetops/scenarios`](https://github.com/leetops/scenarios): scenarios and base images
+## Development
+
+```sh
+go test ./...           # the tests that need Docker are skipped when it is not running
+go test -short ./...    # without Docker
+golangci-lint run
+```
+
+- The manifest schema is in [`manifest/scenario.schema.json`](manifest/scenario.schema.json).
+- The texts of the interface are in [`locales/`](locales).
 
 ## Licence
 
