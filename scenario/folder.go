@@ -36,6 +36,9 @@ const (
 var (
 	required = []string{ManifestFile, BriefFile, PostmortemFile, DockerFile, SolutionFile}
 
+	// languages are the translations that a scenario can have.
+	languages = []string{"es"}
+
 	// private files never reach the image, where the player could read them.
 	private = []string{
 		ManifestFile, "scenario.es.yaml",
@@ -55,6 +58,9 @@ type Folder struct {
 	Brief      string
 	Postmortem string
 	Solution   []byte
+
+	// Translations holds the texts in other languages, by language code.
+	Translations map[string]Translation
 
 	// Build holds the files sent to Docker, by slash-separated path. It leaves
 	// out the solution and the documents.
@@ -102,6 +108,12 @@ func Load(dir string) (*Folder, error) {
 	f.Postmortem = strings.TrimSpace(string(files[PostmortemFile]))
 	errs = append(errs, checkDocument(BriefFile, f.Brief), checkDocument(PostmortemFile, f.Postmortem))
 
+	if f.Manifest != nil {
+		if f.Translations, err = readTranslations(files, f.Manifest); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
 	f.Solution = files[SolutionFile]
 	for name, data := range files {
 		if !slices.Contains(private, name) {
@@ -113,6 +125,40 @@ func Load(dir string) (*Folder, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// readTranslations reads the languages of a folder. A translation is optional,
+// but it must be complete.
+func readTranslations(files map[string][]byte, m *manifest.Manifest) (map[string]Translation, error) {
+	var out map[string]Translation
+	var errs []error
+	for _, language := range languages {
+		names := []string{"scenario." + language + ".yaml", "brief." + language + ".md", "postmortem." + language + ".md"}
+		missing := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return files[name] != nil })
+		if len(missing) == len(names) {
+			continue
+		}
+		if len(missing) > 0 {
+			errs = append(errs, fmt.Errorf("%s: missing file, the translation is not complete", strings.Join(missing, ", ")))
+			continue
+		}
+		texts, err := manifest.ParseTranslationYAML(files[names[0]], m)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", names[0], err))
+			continue
+		}
+		t := Translation{
+			Translation: *texts,
+			Brief:       strings.TrimSpace(string(files[names[1]])),
+			Postmortem:  strings.TrimSpace(string(files[names[2]])),
+		}
+		errs = append(errs, checkDocument(names[1], t.Brief), checkDocument(names[2], t.Postmortem))
+		if out == nil {
+			out = make(map[string]Translation)
+		}
+		out[language] = t
+	}
+	return out, errors.Join(errs...)
 }
 
 func readFiles(dir string) (map[string][]byte, error) {

@@ -66,6 +66,8 @@ func TestCommandLine(t *testing.T) {
 	p.expect(0, "Something just broke.", "")
 	p.expect(0, "Something just broke.", "", "--help")
 	p.expect(0, Version, "", "--version")
+	p.expect(0, "Algo acaba de romperse.", "", "--lang", "es")
+	p.expect(0, "Something just broke.", "", "--lang", "fr")
 	p.expect(1, "There is no command play", "", "play")
 	p.expect(1, "Usage: leetops start <id>", "", "start")
 	p.expect(1, "Usage: leetops stop", "", "stop", "now")

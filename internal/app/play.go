@@ -50,9 +50,10 @@ func (a *App) list(ctx context.Context, _ string) error {
 		return nil
 	}
 
+	language := a.texts.Language()
 	width := utf8.RuneCountInString(t("list.scenario"))
 	for _, s := range index.Scenarios {
-		width = max(width, utf8.RuneCountInString(s.Title))
+		width = max(width, utf8.RuneCountInString(s.TitleIn(language)))
 	}
 	pad := func(s string) string { return s + strings.Repeat(" ", width-utf8.RuneCountInString(s)) }
 	u.Line(u.Dim(fmt.Sprintf("%-4s  %s  %s", t("list.id"), pad(t("list.scenario")), t("list.level"))))
@@ -65,7 +66,7 @@ func (a *App) list(ctx context.Context, _ string) error {
 		} else if next == "" {
 			next = s.ID
 		}
-		u.Line(id, "  ", pad(ui.Clean(s.Title)), "  ", t("level."+string(s.Difficulty)))
+		u.Line(id, "  ", pad(ui.Clean(s.TitleIn(language))), "  ", t("level."+string(s.Difficulty)))
 	}
 	u.Line()
 	u.Line(u.Dim(t("list.solved", "solved", solved, "total", len(index.Scenarios))))
@@ -112,10 +113,7 @@ func (a *App) start(ctx context.Context, arg string) error {
 		if folder, err = a.loadFolder(arg); err != nil {
 			return err
 		}
-		p = &scenario.Published{
-			Slug: folder.Slug, Image: scenario.LocalImage(folder.Slug), Manifest: *folder.Manifest,
-			Brief: folder.Brief, Postmortem: folder.Postmortem, Languages: []string{"en"},
-		}
+		p = scenario.Publish(folder, "", scenario.LocalImage(folder.Slug))
 	} else if p, err = a.published(ctx, arg); err != nil {
 		return err
 	}
@@ -148,7 +146,7 @@ func (a *App) start(ctx context.Context, arg string) error {
 	u.Line()
 	u.Status(false, a.title(session), "")
 	u.Line()
-	u.Markdown(p.Brief)
+	u.Markdown(p.In(a.texts.Language()).Brief)
 	u.Line()
 	for _, port := range p.Ports {
 		u.Line(u.Dim(t("start.address", "port", port, "address", fmt.Sprintf("127.0.0.1:%d", env.Ports[port]))))
@@ -164,7 +162,7 @@ func (a *App) start(ctx context.Context, arg string) error {
 
 // title is the number and the title, or only the title of a local folder.
 func (a *App) title(s *store.Session) string {
-	return ui.Clean(strings.TrimSpace(s.Scenario.ID + " " + s.Scenario.Title))
+	return ui.Clean(strings.TrimSpace(s.Scenario.ID + " " + s.Scenario.In(a.texts.Language()).Title))
 }
 
 // discardOpen makes room for a new scenario. It returns false when the player
@@ -305,7 +303,7 @@ func (a *App) check(ctx context.Context, _ string) error {
 	if err != nil {
 		return err
 	}
-	results, err := env.Check(ctx, session.Scenario.Checks)
+	results, err := env.Check(ctx, session.Scenario.In(a.texts.Language()).Checks)
 	if errors.Is(err, engine.ErrStopped) {
 		return a.gone(session)
 	}
@@ -343,7 +341,7 @@ func (a *App) check(ctx context.Context, _ string) error {
 // askRootCause marks the session as solved when the answer is right.
 func (a *App) askRootCause(session *store.Session) error {
 	u, t := a.ui, a.texts.T
-	question := session.Scenario.RootCause
+	question := session.Scenario.In(a.texts.Language()).RootCause
 	ids := slices.Sorted(maps.Keys(question.Options))
 	options := make([]string, len(ids))
 	for i, id := range ids {
@@ -409,7 +407,7 @@ func (a *App) hint(_ context.Context, _ string) error {
 	if session == nil {
 		return problem("error.none_open", "command", "leetops start <id>")
 	}
-	hints := session.Scenario.Hints
+	hints := session.Scenario.In(a.texts.Language()).Hints
 	show := func(i int) {
 		u.Line(u.Yellow(t("hint.title", "number", i+1, "total", len(hints))))
 		u.Markdown(hints[i])
@@ -499,6 +497,7 @@ func (a *App) postmortem(ctx context.Context, arg string) error {
 }
 
 func (a *App) showPostmortem(p *scenario.Published) {
+	p = p.In(a.texts.Language())
 	a.ui.Line(a.ui.Bold(ui.Clean(strings.TrimSpace(p.ID + " " + p.Title))))
 	a.ui.Line()
 	a.ui.Markdown(p.Postmortem)

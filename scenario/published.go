@@ -5,7 +5,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/leetops/cli/manifest"
@@ -18,9 +20,39 @@ type Published struct {
 	Slug  string `json:"slug"`
 	Image string `json:"image"`
 	manifest.Manifest
-	Brief      string   `json:"brief"`
-	Postmortem string   `json:"postmortem"`
-	Languages  []string `json:"languages"`
+	Brief        string                 `json:"brief"`
+	Postmortem   string                 `json:"postmortem"`
+	Languages    []string               `json:"languages"`
+	Translations map[string]Translation `json:"translations,omitempty"`
+}
+
+// Translation holds every text of a scenario in another language.
+type Translation struct {
+	manifest.Translation
+	Brief      string `json:"brief"`
+	Postmortem string `json:"postmortem"`
+}
+
+// Publish joins a folder with what the publisher assigns to it.
+func Publish(f *Folder, id, image string) *Published {
+	return &Published{
+		ID: id, Slug: f.Slug, Image: image, Manifest: *f.Manifest, Brief: f.Brief, Postmortem: f.Postmortem,
+		Languages:    append([]string{"en"}, slices.Sorted(maps.Keys(f.Translations))...),
+		Translations: f.Translations,
+	}
+}
+
+// In returns the scenario with the texts of a language, or itself if it is not
+// translated.
+func (p *Published) In(language string) *Published {
+	t, ok := p.Translations[language]
+	if !ok {
+		return p
+	}
+	c := *p
+	c.Manifest = *p.Translated(&t.Translation)
+	c.Brief, c.Postmortem = t.Brief, t.Postmortem
+	return &c
 }
 
 // Entry is the summary of a scenario in the index.
@@ -32,6 +64,17 @@ type Entry struct {
 	Difficulty       manifest.Difficulty `json:"difficulty"`
 	EstimatedMinutes int                 `json:"estimated_minutes"`
 	Languages        []string            `json:"languages"`
+
+	// Titles has the title in the other languages.
+	Titles map[string]string `json:"titles,omitempty"`
+}
+
+// TitleIn returns the title in a language, or the English one.
+func (e Entry) TitleIn(language string) string {
+	if title, ok := e.Titles[language]; ok {
+		return title
+	}
+	return e.Title
 }
 
 // Index lists every published scenario.
@@ -59,7 +102,14 @@ func IsLocalImage(image string) bool { return strings.HasPrefix(image, "leetops-
 
 // Entry returns the summary of the scenario.
 func (p *Published) Entry() Entry {
-	return Entry{p.ID, p.Slug, p.Title, p.Category, p.Difficulty, p.EstimatedMinutes, p.Languages}
+	var titles map[string]string
+	for language, t := range p.Translations {
+		if titles == nil {
+			titles = make(map[string]string)
+		}
+		titles[language] = t.Title
+	}
+	return Entry{p.ID, p.Slug, p.Title, p.Category, p.Difficulty, p.EstimatedMinutes, p.Languages, titles}
 }
 
 // Validate checks everything, as if the publisher could not be trusted.
@@ -74,8 +124,21 @@ func (p *Published) Validate() error {
 	if !imagePattern.MatchString(p.Image) {
 		errs = append(errs, errors.New("image: must be a LeetOps image with its digest"))
 	}
-	errs = append(errs, checkLanguages(p.Languages), p.Manifest.Validate(),
-		checkDocument("brief", p.Brief), checkDocument("postmortem", p.Postmortem))
+	errs = append(errs, p.Manifest.Validate(), checkDocument("brief", p.Brief), checkDocument("postmortem", p.Postmortem))
+	if want := append([]string{"en"}, slices.Sorted(maps.Keys(p.Translations))...); !slices.Equal(p.Languages, want) {
+		errs = append(errs, errors.New("languages: must be en and then the translations"))
+	}
+	for _, language := range slices.Sorted(maps.Keys(p.Translations)) {
+		t, field := p.Translations[language], "translations."+language
+		if !languagePattern.MatchString(language) {
+			errs = append(errs, fmt.Errorf("translations: %q is not a language code", language))
+			continue
+		}
+		if err := t.Validate(&p.Manifest); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", field, err))
+		}
+		errs = append(errs, checkDocument(field+".brief", t.Brief), checkDocument(field+".postmortem", t.Postmortem))
+	}
 	return errors.Join(errs...)
 }
 
@@ -117,7 +180,7 @@ func ParseIndex(data []byte) (*Index, error) {
 	}
 	seen := make(map[string]bool)
 	for i, e := range index.Scenarios {
-		if !IsID(e.ID) || seen[e.ID] || CheckSlug(e.Slug) != nil || e.Title == "" || strings.ContainsFunc(e.Title, manifest.IsControl) {
+		if !IsID(e.ID) || seen[e.ID] || CheckSlug(e.Slug) != nil || !goodTitles(e) {
 			return nil, fmt.Errorf("invalid index: scenario %d", i+1)
 		}
 		switch e.Difficulty {
@@ -130,6 +193,15 @@ func ParseIndex(data []byte) (*Index, error) {
 	return &index, nil
 }
 
+func goodTitles(e Entry) bool {
+	for _, title := range append(slices.Collect(maps.Values(e.Titles)), e.Title) {
+		if title == "" || strings.ContainsFunc(title, manifest.IsControl) {
+			return false
+		}
+	}
+	return true
+}
+
 // Encode writes v as indented JSON that is the same on every run.
 func Encode(v any) ([]byte, error) {
 	data, err := json.Marshal(v, json.Deterministic(true), jsontext.WithIndent("  "))
@@ -137,16 +209,4 @@ func Encode(v any) ([]byte, error) {
 		return nil, err
 	}
 	return append(data, '\n'), nil
-}
-
-func checkLanguages(languages []string) error {
-	if len(languages) == 0 || languages[0] != "en" {
-		return errors.New("languages: must start with en")
-	}
-	for _, l := range languages {
-		if !languagePattern.MatchString(l) {
-			return fmt.Errorf("languages: %q is not a language code", l)
-		}
-	}
-	return nil
 }

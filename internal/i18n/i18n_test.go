@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/leetops/cli/locales"
 )
 
 func TestTexts(t *testing.T) {
@@ -80,6 +83,42 @@ func TestKeysMatchCode(t *testing.T) {
 		_, plural := texts.texts[key+".other"]
 		if !ok && !plural {
 			t.Errorf("the key %q has no text", key)
+		}
+	}
+}
+
+// Every language must have the same keys and placeholders as English.
+func TestLanguagesAreComplete(t *testing.T) {
+	files, err := fs.Glob(locales.FS, "*.json")
+	if err != nil || len(files) < 2 {
+		t.Fatalf("unexpected languages: %v, %v", files, err)
+	}
+	english, err := read(locales.FS, Fallback)
+	if err != nil {
+		t.Fatal(err)
+	}
+	placeholders := func(text string) []string {
+		found := regexp.MustCompile(`\{\w+\}`).FindAllString(text, -1)
+		slices.Sort(found)
+		return found
+	}
+	for _, file := range files {
+		language := strings.TrimSuffix(file, ".json")
+		texts, err := read(locales.FS, language)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key, text := range english {
+			if translated, ok := texts[key]; !ok || translated == "" {
+				t.Errorf("%s: %q is missing", language, key)
+			} else if !slices.Equal(placeholders(text), placeholders(translated)) {
+				t.Errorf("%s: %q has other placeholders", language, key)
+			}
+		}
+		for key := range texts {
+			if _, ok := english[key]; !ok {
+				t.Errorf("%s: %q does not exist in English", language, key)
+			}
 		}
 	}
 }

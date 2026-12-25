@@ -18,10 +18,7 @@ func document(t *testing.T, image string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := scenario.Encode(&scenario.Published{
-		ID: "0001", Slug: f.Slug, Image: image, Manifest: *f.Manifest,
-		Brief: f.Brief, Postmortem: f.Postmortem, Languages: []string{"en"},
-	})
+	data, err := scenario.Encode(scenario.Publish(f, "0001", image))
 	if err != nil {
 		t.Fatal(err)
 	}

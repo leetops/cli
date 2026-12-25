@@ -179,10 +179,7 @@ func published(t *testing.T) *Published {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Published{
-		ID: "0001", Slug: f.Slug, Image: "ghcr.io/leetops/" + f.Slug + "@sha256:" + strings.Repeat("a", 64),
-		Manifest: *f.Manifest, Brief: f.Brief, Postmortem: f.Postmortem, Languages: []string{"en"},
-	}
+	return Publish(f, "0001", "ghcr.io/leetops/"+f.Slug+"@sha256:"+strings.Repeat("a", 64))
 }
 
 func TestPublishedRoundTrip(t *testing.T) {
@@ -229,6 +226,7 @@ func TestParsePublishedHostile(t *testing.T) {
 		{"escape sequence in the title", "Uploads fail after a deploy", `\u001b[2J`, "title:"},
 		{"unknown field", `"slug"`, `"privileged": true, "slug"`, "privileged"},
 		{"language", `"en"`, `"../en"`, "languages:"},
+		{"language of a translation", `"languages"`, `"translations": {"../x": {}}, "languages"`, "is not a language code"},
 		{"newer schema with new fields", `"schema_version": 1`, `"schema_version": 2, "containers": []`, "newer schema_version"},
 	}
 	for _, tc := range cases {
@@ -256,5 +254,84 @@ func TestParseIndexInvalid(t *testing.T) {
 		if _, err := ParseIndex([]byte(data)); err == nil {
 			t.Errorf("%s must be rejected", data)
 		}
+	}
+}
+
+const spanish = `title: Las subidas fallan tras un despliegue
+checks:
+  - Se aceptan subidas
+  - La carpeta de subidas no está abierta a todos
+hints:
+  - La aplicación está en marcha. Pregúntale qué falla en /health.
+  - Compara el usuario de la aplicación con el dueño de /srv/uploads.
+root_cause:
+  disk-full: El disco está lleno
+  wrong-owner: La carpeta es de otro usuario
+  app-crashed: La aplicación se cayó
+`
+
+func translate(t *testing.T, dir string) {
+	t.Helper()
+	write(t, dir, "scenario.es.yaml", spanish)
+	write(t, dir, "brief.es.md", "Son las 18:40 de un viernes.")
+	write(t, dir, "postmortem.es.md", "**Qué pasó.** El despliegue.")
+}
+
+func TestTranslation(t *testing.T) {
+	dir := copyExample(t)
+	translate(t, dir)
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Build) != 3 {
+		t.Errorf("the translation must not reach the build: %d files", len(f.Build))
+	}
+	data, err := Encode(Publish(f, "0001", LocalImage(f.Slug)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ParsePublished(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	es, fr := p.In("es"), p.In("fr")
+	if !slices.Equal(p.Languages, []string{"en", "es"}) || fr != p || p.Title != "Uploads fail after a deploy" {
+		t.Errorf("unexpected English scenario: %+v", p)
+	}
+	if es.Title != "Las subidas fallan tras un despliegue" || es.Checks[0].Name != "Se aceptan subidas" ||
+		es.Checks[0].HTTP == nil || es.RootCause.Options["disk-full"] != "El disco está lleno" ||
+		es.RootCause.Answer != "wrong-owner" || es.Brief != "Son las 18:40 de un viernes." {
+		t.Errorf("unexpected Spanish scenario: %+v", es)
+	}
+	if p.Checks[0].Name != "Uploads are accepted" {
+		t.Error("the original texts changed")
+	}
+	if e := p.Entry(); e.TitleIn("es") != es.Title || e.TitleIn("fr") != p.Title {
+		t.Errorf("unexpected entry: %+v", e)
+	}
+}
+
+func TestTranslationInvalid(t *testing.T) {
+	for name, tc := range map[string]struct{ file, old, new, want string }{
+		"other number of checks": {"scenario.es.yaml", "  - Se aceptan subidas\n", "", "checks: must have 2 texts"},
+		"other options":          {"scenario.es.yaml", "disk-full", "disk", "root_cause: must have the same options"},
+		"fields of the manifest": {"scenario.es.yaml", "title:", "category: x\ntitle:", "category"},
+		"escape sequence":        {"scenario.es.yaml", "Se aceptan subidas", `"\e[2J"`, "control characters"},
+		"empty document":         {"brief.es.md", "Son las 18:40 de un viernes.", "", "brief.es.md: must not be empty"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copyExample(t)
+			translate(t, dir)
+			replace(t, dir, tc.file, tc.old, tc.new)
+			if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("got error %v, want %q", err, tc.want)
+			}
+		})
+	}
+	dir := copyExample(t)
+	write(t, dir, "brief.es.md", "Solo el resumen.")
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "translation is not complete") {
+		t.Errorf("got error %v", err)
 	}
 }
