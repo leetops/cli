@@ -1,0 +1,248 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/leetops/cli/internal/docker"
+	"github.com/leetops/cli/internal/signature"
+	"github.com/leetops/cli/internal/ui"
+	"github.com/leetops/cli/scenario"
+)
+
+// player runs commands like a person without a terminal.
+type player struct {
+	t      *testing.T
+	home   string
+	verify func(context.Context, string, string) error
+}
+
+func refuse(context.Context, string, string) error { return signature.ErrNone }
+
+func newPlayer(t *testing.T) *player {
+	t.Helper()
+	p := &player{t: t, home: t.TempDir(), verify: refuse}
+	t.Setenv("LEETOPS_HOME", p.home)
+	t.Setenv("LEETOPS_CATALOG", t.TempDir())
+	t.Setenv("LEETOPS_LANG", "")
+	return p
+}
+
+// run returns the exit status and what the command printed.
+func (p *player) run(input string, args ...string) (int, string) {
+	p.t.Helper()
+	var out bytes.Buffer
+	a := &App{
+		ui:     &ui.UI{In: strings.NewReader(input), Out: &out, Width: 200},
+		verify: p.verify,
+		shell:  func(string) error { return nil },
+	}
+	// Clean-up functions run when the context of the test is already cancelled.
+	return a.run(context.WithoutCancel(p.t.Context()), args), out.String()
+}
+
+func (p *player) expect(status int, want, input string, args ...string) {
+	p.t.Helper()
+	got, out := p.run(input, args...)
+	if got != status || !strings.Contains(out, want) {
+		p.t.Fatalf("leetops %s: status %d, want %d with %q. Output:\n%s", strings.Join(args, " "), got, status, want, out)
+	}
+}
+
+func needDocker(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	if err := docker.Ping(t.Context()); err != nil {
+		t.Skip(err)
+	}
+}
+
+func TestCommandLine(t *testing.T) {
+	p := newPlayer(t)
+	p.expect(0, "Something just broke.", "")
+	p.expect(0, "Something just broke.", "", "--help")
+	p.expect(0, Version, "", "--version")
+	p.expect(0, "Algo acaba de romperse.", "", "--lang", "es")
+	p.expect(0, "Something just broke.", "", "--lang", "fr")
+	p.expect(1, "There is no command play", "", "play")
+	p.expect(1, "Usage: leetops start <id>", "", "start")
+	p.expect(1, "Usage: leetops stop", "", "stop", "now")
+	p.expect(1, "bogus", "", "--bogus")
+	p.expect(1, "There is no open scenario", "", "check")
+	p.expect(1, "There is no open scenario", "", "hint")
+	p.expect(1, "Usage: leetops postmortem", "", "postmortem")
+	p.expect(1, "Solve 0001 first", "", "postmortem", "1")
+	p.expect(1, "must be an https address", "", "list", "--catalog", "http://example.com")
+}
+
+func TestDamagedState(t *testing.T) {
+	p := newPlayer(t)
+	if err := os.WriteFile(filepath.Join(p.home, "session.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.expect(1, "leetops stop", "", "check")
+}
+
+func TestLocalProblems(t *testing.T) {
+	p := newPlayer(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	p.expect(1, "Docker is not installed", "", "start", "1")
+	if runtime.GOOS == "windows" {
+		return // the fake command is a shell script
+	}
+	script := "#!/bin/sh\necho 'Cannot connect to the Docker daemon at unix:///x. Is the docker daemon running?' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o700); err != nil { //nolint:gosec // a fake command
+		t.Fatal(err)
+	}
+	p.expect(1, "Docker is not running", "", "start", "1")
+}
+
+func TestNewScenarioIsValid(t *testing.T) {
+	p := newPlayer(t)
+	dir := filepath.Join(t.TempDir(), "my-scenario")
+	p.expect(0, "Created", "", "new", dir)
+	p.expect(1, "already exists", "", "new", dir)
+	p.expect(1, "folder name", "", "new", filepath.Join(t.TempDir(), "My Scenario"))
+	if _, err := scenario.Load(dir); err != nil {
+		t.Fatal(err)
+	}
+	needDocker(t)
+	p.expect(0, "The scenario works", "", "test", dir)
+}
+
+const fix = "mv /srv/report.txt.old /srv/report.txt"
+
+func inside(t *testing.T, name, script string) {
+	t.Helper()
+	if out, err := exec.CommandContext(t.Context(), "docker", "exec", name, "sh", "-c", script).CombinedOutput(); err != nil { //nolint:gosec // test commands
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestPlayFolder(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	dir := filepath.Join(t.TempDir(), "play-folder")
+	p.expect(0, "", "", "new", dir)
+	t.Cleanup(func() { _ = docker.Remove(context.Background(), "leetops-play-folder") })
+
+	p.expect(0, "Environment started", "", "start", dir)
+	p.expect(1, "still open. Add --yes", "", "start", dir)
+	p.expect(0, "Environment started", "", "start", dir, "--yes")
+	p.expect(1, "✗ The report can be read", "", "check")
+	p.expect(1, "Solve Write a short title first", "", "postmortem")
+	p.expect(0, "Hint 1 of 1", "", "hint")
+	inside(t, "leetops-play-folder", fix)
+	p.expect(1, "choose the root cause", "", "check")
+	p.expect(1, "Not the root cause", "1\n", "check")
+	p.expect(0, "1 hint", "2\n", "check")
+	p.expect(0, "What happened.", "", "postmortem")
+	p.expect(0, "Nothing was left behind", "", "stop")
+	p.expect(0, "There is no open scenario", "", "stop")
+
+	containers, err := docker.Containers(t.Context(), docker.Play)
+	if err != nil || len(containers) != 0 {
+		t.Errorf("containers left: %v, %v", containers, err)
+	}
+	if found, err := docker.HasImage(t.Context(), scenario.LocalImage("play-folder")); found || err != nil {
+		t.Errorf("image left: %v, %v", found, err)
+	}
+}
+
+func TestStoppedContainer(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	dir := filepath.Join(t.TempDir(), "stopped-container")
+	p.expect(0, "", "", "new", dir)
+	t.Cleanup(func() { p.run("", "stop") })
+	p.expect(0, "", "", "start", dir)
+	if err := exec.CommandContext(t.Context(), "docker", "kill", "leetops-stopped-container").Run(); err != nil {
+		t.Fatal(err)
+	}
+	p.expect(1, "not running any more", "", "check")
+	p.expect(1, "not running any more", "", "shell")
+	p.expect(0, "Environment started", "", "start", dir)
+	p.expect(0, "Nothing was left behind", "", "stop")
+}
+
+// A scenario that breaks its contract must not pass the test command.
+func TestBadContracts(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	for name, tc := range map[string]struct{ file, data, want string }{
+		"not-broken":     {"break.sh", "#!/bin/sh\n", "nothing to solve"},
+		"not-solved":     {"solution.sh", "#!/bin/sh\n", "still fail after solution.sh"},
+		"solution-fails": {"solution.sh", "#!/bin/sh\nexit 3\n", "ended with status 3"},
+		"stops-early":    {"Dockerfile", "FROM debian:stable-slim\nCOPY break.sh /b\nCMD [\"true\"]\n", "stopped by itself"},
+		"build-fails":    {"break.sh", "#!/bin/sh\nexit 7\n", "Docker reported an error"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), name)
+			p.expect(0, "", "", "new", dir)
+			if err := os.WriteFile(filepath.Join(dir, tc.file), []byte(tc.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			p.expect(1, tc.want, "", "test", dir)
+			if left, err := docker.Containers(t.Context(), docker.Test); err != nil || len(left) != 0 {
+				t.Errorf("containers left: %v, %v", left, err)
+			}
+		})
+	}
+}
+
+// What a hostile container tries must fail.
+func TestContainerIsRestricted(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	dir := filepath.Join(t.TempDir(), "restricted")
+	p.expect(0, "", "", "new", dir)
+	t.Cleanup(func() { p.run("", "stop") })
+	p.expect(0, "", "", "start", dir)
+	const name = "leetops-restricted"
+	for _, script := range []string{
+		"! mount -t tmpfs none /mnt 2>/dev/null",             // no SYS_ADMIN
+		"! ls /var/run/docker.sock 2>/dev/null",              // no Docker socket
+		"! chroot / true 2>/dev/null",                        // no SYS_CHROOT
+		"! mknod /tmp/x b 8 0 2>/dev/null",                   // no MKNOD
+		"grep -q 'NoNewPrivs:.1' /proc/self/status",          // setuid programs gain nothing
+		"! (echo x > /proc/sys/kernel/hostname) 2>/dev/null", // read-only kernel settings
+	} {
+		inside(t, name, script)
+	}
+	out, err := exec.CommandContext(t.Context(), "docker", "inspect", "--format",
+		"{{.HostConfig.Privileged}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}} {{len .Mounts}}", name).Output()
+	if err != nil || strings.TrimSpace(string(out)) != "false 536870912 1000000000 256 0" {
+		t.Errorf("unexpected limits: %s, %v", out, err)
+	}
+}
+
+// An image that is not signed must not be downloaded, even if it is known.
+func TestUnsignedImage(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	f, err := scenario.Load("../../scenario/testdata/uploads-fail-after-deploy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := scenario.Encode(scenario.Publish(f, "0001", "ghcr.io/leetops/x@sha256:"+strings.Repeat("0", 64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "scenarios"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "scenarios", "0001.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.expect(1, "will not run: the image is not signed", "", "start", "1", "--catalog", dir)
+}

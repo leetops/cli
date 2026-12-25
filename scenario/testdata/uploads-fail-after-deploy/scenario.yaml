@@ -1,0 +1,24 @@
+schema_version: 1
+title: Uploads fail after a deploy
+category: linux
+difficulty: easy
+estimated_minutes: 10
+ports: [8080]
+
+checks:
+  - name: Uploads are accepted
+    http: { port: 8080, path: /health, status: 200 }
+  - name: The uploads folder is not open to everyone
+    exec:
+      command: [sh, -c, 'test -z "$(find /srv/uploads -maxdepth 0 -perm -o=w)"']
+
+hints:
+  - The application is running. Ask it what is wrong at /health.
+  - Compare the user that runs the application with the owner of /srv/uploads.
+
+root_cause:
+  options:
+    disk-full: The disk is full
+    wrong-owner: The folder belongs to the wrong user
+    app-crashed: The application crashed
+  answer: wrong-owner

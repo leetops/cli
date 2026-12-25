@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "title": "Nginx won’t start",
+  "category": "linux",
+  "difficulty": "easy",
+  "estimated_minutes": 15,
+  "author": "octo-cat",
+  "ports": [80],
+  "checks": [
+    { "name": "home page", "http": { "port": 80, "path": "/", "status": 200, "contains": "ok" } },
+    { "name": "port open", "tcp": { "port": 80 } },
+    { "name": "configuration", "exec": { "command": ["nginx", "-t"] } }
+  ],
+  "hints": ["Read the service logs."],
+  "root_cause": {
+    "options": { "bad-config": "Bad configuration", "port-in-use": "The port is in use" },
+    "answer": "bad-config"
+  }
+}
