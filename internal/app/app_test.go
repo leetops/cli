@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/leetops/cli/internal/docker"
+	"github.com/leetops/cli/internal/signature"
 	"github.com/leetops/cli/internal/ui"
 	"github.com/leetops/cli/scenario"
 )
@@ -18,12 +19,14 @@ import (
 type player struct {
 	t      *testing.T
 	home   string
-	verify func(context.Context, string) error
+	verify func(context.Context, string, string) error
 }
+
+func refuse(context.Context, string, string) error { return signature.ErrNone }
 
 func newPlayer(t *testing.T) *player {
 	t.Helper()
-	p := &player{t: t, home: t.TempDir(), verify: verifyImage}
+	p := &player{t: t, home: t.TempDir(), verify: refuse}
 	t.Setenv("LEETOPS_HOME", p.home)
 	t.Setenv("LEETOPS_CATALOG", t.TempDir())
 	t.Setenv("LEETOPS_LANG", "")
@@ -216,4 +219,26 @@ func TestContainerIsRestricted(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(out)) != "false 536870912 1000000000 256 0" {
 		t.Errorf("unexpected limits: %s, %v", out, err)
 	}
+}
+
+// An image that is not signed must not be downloaded, even if it is known.
+func TestUnsignedImage(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	f, err := scenario.Load("../../scenario/testdata/uploads-fail-after-deploy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := scenario.Encode(scenario.Publish(f, "0001", "ghcr.io/leetops/x@sha256:"+strings.Repeat("0", 64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "scenarios"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "scenarios", "0001.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.expect(1, "will not run: the image is not signed", "", "start", "1", "--catalog", dir)
 }

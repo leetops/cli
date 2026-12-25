@@ -51,7 +51,7 @@ One scenario is open at a time. `leetops start ./folder` plays a scenario that i
 
 Scenarios run without privileges, volumes or access to the Docker socket, with limited memory, CPU and processes, and their ports are open only on `127.0.0.1`. The manifest cannot change this. Containers share the kernel of the host and can reach the internet, so Docker is not a perfect sandbox: start local folders only if you trust their author.
 
-This version cannot check image signatures yet, so it refuses to run published images. It only runs images built on your computer.
+Published images must be signed by the publish workflow of [`leetops/scenarios`](https://github.com/leetops/scenarios). The CLI checks the signature with [Sigstore](https://www.sigstore.dev) before downloading, and refuses any other image. Images built on your computer are only accepted from a catalog on your computer.
 
 ## Development
 

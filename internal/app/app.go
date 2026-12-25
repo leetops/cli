@@ -15,6 +15,7 @@ import (
 	"github.com/leetops/cli/internal/docker"
 	"github.com/leetops/cli/internal/engine"
 	"github.com/leetops/cli/internal/i18n"
+	"github.com/leetops/cli/internal/signature"
 	"github.com/leetops/cli/internal/store"
 	"github.com/leetops/cli/internal/ui"
 	"github.com/leetops/cli/manifest"
@@ -46,7 +47,7 @@ type App struct {
 	yes            bool
 
 	// verify checks the signature of a published image before it is downloaded.
-	verify func(ctx context.Context, image string) error
+	verify func(ctx context.Context, image, cacheDir string) error
 	// shell opens a shell in a container. Tests replace it.
 	shell func(id string) error
 }
@@ -87,7 +88,7 @@ func Run(ctx context.Context, args []string) int {
 }
 
 func newApp() *App {
-	return &App{ui: ui.New(), verify: verifyImage, shell: docker.Shell}
+	return &App{ui: ui.New(), verify: signature.Verify, shell: docker.Shell}
 }
 
 func (a *App) run(ctx context.Context, args []string) int {

@@ -237,7 +237,7 @@ func (a *App) prepareImage(ctx context.Context, p *scenario.Published, folder *s
 	}
 
 	done := u.Step(t("start.verifying"))
-	if err := a.verify(ctx, p.Image); err != nil {
+	if err := a.verify(ctx, p.Image, filepath.Join(a.store.Dir, "sigstore")); err != nil {
 		done("")
 		if errors.Is(err, context.Canceled) {
 			return err
