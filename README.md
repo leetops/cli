@@ -27,3 +27,7 @@ Command-line client for [LeetOps](https://github.com/leetops): troubleshooting c
 ## Related repositories
 
 - [`leetops/scenarios`](https://github.com/leetops/scenarios): scenarios and base images
+
+## Licence
+
+[MIT](LICENSE)
