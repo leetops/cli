@@ -21,8 +21,8 @@ Until the scenarios are published, build them on your computer as the README of 
 ```sh
 leetops list          # browse scenarios
 leetops start 0001    # open one, you land in a shell inside the broken system
-exit                  # leave the shell, the scenario keeps running
 leetops check         # check your fix, then choose the root cause
+exit                  # leave the shell
 leetops stop          # close it and clean up
 ```
 
@@ -30,6 +30,7 @@ leetops stop          # close it and clean up
 |---|---|
 | `leetops list` | List the scenarios. The solved ones are green |
 | `leetops start <id>` | Start a scenario from a clean container |
+| `leetops brief` | Read the mission again |
 | `leetops check` | Check the fix. Exits with 1 while the scenario is broken |
 | `leetops hint` | Show the hints, one at a time |
 | `leetops shell` | Go back into the open scenario |
@@ -37,6 +38,8 @@ leetops stop          # close it and clean up
 | `leetops postmortem [id]` | Read what happened, once solved |
 | `leetops new <slug>` | Create a scenario folder |
 | `leetops test <folder>` | Check that a scenario starts broken and that its solution works |
+
+`brief`, `check`, `hint` and `postmortem` also work inside the shell of the scenario, so one terminal is enough. All the commands work from a second terminal too.
 
 One scenario is open at a time. `leetops start ./folder` plays a scenario that is not published.
 
@@ -49,7 +52,7 @@ One scenario is open at a time. `leetops start ./folder` plays a scenario that i
 
 ## Safety
 
-Scenarios run without privileges, volumes or access to the Docker socket, with limited memory, CPU and processes, and their ports are open only on `127.0.0.1`. The manifest cannot change this. Containers share the kernel of the host and can reach the internet, so Docker is not a perfect sandbox: start local folders only if you trust their author.
+Scenarios run without privileges, volumes or access to the Docker socket, with limited memory, CPU and processes, and their ports are open only on `127.0.0.1`. The manifest cannot change this. The `leetops` command inside a scenario only sends text to the CLI, which accepts those four commands and nothing else. Containers share the kernel of the host and can reach the internet, so Docker is not a perfect sandbox: start local folders only if you trust their author.
 
 Published images must be signed by the publish workflow of [`leetops/scenarios`](https://github.com/leetops/scenarios). The CLI checks the signature with [Sigstore](https://www.sigstore.dev) before downloading, and refuses any other image. Images built on your computer are only accepted from a catalog on your computer.
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/leetops/cli/internal/catalog"
 	"github.com/leetops/cli/internal/docker"
 	"github.com/leetops/cli/internal/engine"
+	"github.com/leetops/cli/internal/signature"
 	"github.com/leetops/cli/internal/store"
 	"github.com/leetops/cli/internal/ui"
 	"github.com/leetops/cli/scenario"
@@ -144,20 +146,13 @@ func (a *App) start(ctx context.Context, arg string) error {
 	done(t("start.started"))
 
 	u.Line()
-	u.Status(false, a.title(session), "")
-	u.Line()
-	u.Markdown(p.In(a.texts.Language()).Brief)
-	u.Line()
-	for _, port := range p.Ports {
-		u.Line(u.Dim(t("start.address", "port", port, "address", fmt.Sprintf("127.0.0.1:%d", env.Ports[port]))))
-	}
+	a.printBrief(session, env)
 	if !u.Interactive {
+		u.Line()
 		u.Line(u.Dim(t("start.no_terminal", "command", "leetops shell")))
 		return nil
 	}
-	u.Line(u.Dim(t("start.leave", "command", "exit")))
-	u.Line()
-	return a.shell(env.Container)
+	return a.enter(ctx, env)
 }
 
 // title is the number and the title, or only the title of a local folder.
@@ -242,6 +237,12 @@ func (a *App) prepareImage(ctx context.Context, p *scenario.Published, folder *s
 		if errors.Is(err, context.Canceled) {
 			return err
 		}
+		if errors.Is(err, signature.ErrNotPublic) {
+			return problem("error.not_public")
+		}
+		if _, ok := errors.AsType[net.Error](err); ok {
+			return docker.ErrNetwork
+		}
 		return problem("error.unsigned", "detail", err)
 	}
 	done("")
@@ -294,7 +295,7 @@ func (a *App) openShell(ctx context.Context, _ string) error {
 	if err != nil {
 		return err
 	}
-	return a.shell(env.Container)
+	return a.enter(ctx, env)
 }
 
 func (a *App) check(ctx context.Context, _ string) error {
@@ -334,7 +335,11 @@ func (a *App) check(ctx context.Context, _ string) error {
 	u.Status(true, t("check.solved"), spent+", "+a.texts.Count("count.hints", session.Hints))
 	u.Line()
 	u.Line(u.Dim(t("check.postmortem")), " ", strings.TrimSpace("leetops postmortem "+session.Scenario.ID))
-	u.Line(u.Dim(t("check.clean")), " leetops stop")
+	stop := " leetops stop"
+	if a.fromLab {
+		stop = " exit, leetops stop"
+	}
+	u.Line(u.Dim(t("check.clean")), stop)
 	return nil
 }
 

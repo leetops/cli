@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,13 +22,14 @@ type player struct {
 	t      *testing.T
 	home   string
 	verify func(context.Context, string, string) error
+	shell  func(id, tools string) error
 }
 
 func refuse(context.Context, string, string) error { return signature.ErrNone }
 
 func newPlayer(t *testing.T) *player {
 	t.Helper()
-	p := &player{t: t, home: t.TempDir(), verify: refuse}
+	p := &player{t: t, home: t.TempDir(), verify: refuse, shell: func(string, string) error { return nil }}
 	t.Setenv("LEETOPS_HOME", p.home)
 	t.Setenv("LEETOPS_CATALOG", t.TempDir())
 	t.Setenv("LEETOPS_LANG", "")
@@ -41,7 +43,7 @@ func (p *player) run(input string, args ...string) (int, string) {
 	a := &App{
 		ui:     &ui.UI{In: strings.NewReader(input), Out: &out, Width: 200},
 		verify: p.verify,
-		shell:  func(string) error { return nil },
+		shell:  p.shell,
 	}
 	// Clean-up functions run when the context of the test is already cancelled.
 	return a.run(context.WithoutCancel(p.t.Context()), args), out.String()
@@ -156,6 +158,64 @@ func TestPlayFolder(t *testing.T) {
 	if found, err := docker.HasImage(t.Context(), scenario.LocalImage("play-folder")); found || err != nil {
 		t.Errorf("image left: %v, %v", found, err)
 	}
+}
+
+// The commands also work from the shell of the scenario.
+func TestInside(t *testing.T) {
+	needDocker(t)
+	p := newPlayer(t)
+	dir := filepath.Join(t.TempDir(), "from-inside")
+	p.expect(0, "", "", "new", dir)
+	t.Cleanup(func() { p.run("", "stop") })
+	p.expect(0, "", "", "start", dir)
+
+	ask := func(id, tools, input, command string) (int, string) {
+		cmd := exec.CommandContext(t.Context(), "docker", "exec", "--interactive", id, "sh", "-c", tools+"/leetops "+command) //nolint:gosec // test commands
+		cmd.Stdin = strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if _, ok := errors.AsType[*exec.ExitError](err); err != nil && !ok {
+			t.Error(err)
+		}
+		return cmd.ProcessState.ExitCode(), string(out)
+	}
+	folder := ""
+	p.shell = func(id, tools string) error {
+		folder = tools
+		for _, tc := range []struct {
+			command, input string
+			status         int
+			want           string
+		}{
+			{"brief", "", 0, "Write a short title"},
+			{"check", "", 1, "✗ The report can be read"},
+			{"hint", "", 0, "Hint 1 of 1"},
+			{"postmortem", "", 1, "Solve Write a short title first"},
+			{"stop", "", 1, "Inside a scenario you can use"},
+			{"", "", 1, "Inside a scenario you can use"},
+			{"'check; touch /tmp/no'", "", 1, "Inside a scenario you can use"},
+		} {
+			if status, out := ask(id, tools, tc.input, tc.command); status != tc.status || !strings.Contains(out, tc.want) {
+				t.Errorf("%s: status %d, %q", tc.command, status, out)
+			}
+		}
+		inside(t, id, "! ls /tmp/no 2>/dev/null; "+fix)
+		if status, out := ask(id, tools, "", "check"); status != 1 {
+			t.Errorf("no answer: status %d, %q", status, out)
+		}
+		if status, out := ask(id, tools, "1\n", "check"); status != 1 || !strings.Contains(out, "Not the root cause") {
+			t.Errorf("wrong answer: status %d, %q", status, out)
+		}
+		if status, out := ask(id, tools, "2\n", "check"); status != 0 || !strings.Contains(out, "Solved") || !strings.Contains(out, "exit, leetops stop") {
+			t.Errorf("right answer: status %d, %q", status, out)
+		}
+		return nil
+	}
+	p.expect(0, "leetops brief", "", "shell")
+	if folder == "" {
+		t.Fatal("the commands were not available")
+	}
+	inside(t, "leetops-from-inside", "! ls "+folder+" 2>/dev/null; ! pgrep -f "+folder+"/requests 2>/dev/null")
+	p.expect(0, "$? 0", "", "brief")
 }
 
 func TestStoppedContainer(t *testing.T) {

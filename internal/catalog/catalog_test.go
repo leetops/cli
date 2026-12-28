@@ -61,11 +61,14 @@ func TestSavedCopy(t *testing.T) {
 	if _, err := c.Scenario(t.Context(), "0001"); err != nil || c.Offline {
 		t.Fatalf("offline %v, %v", c.Offline, err)
 	}
+	if _, err := c.Index(t.Context()); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("a server without a catalog: got %v", err)
+	}
 	server.Close()
 	if p, err := c.Scenario(t.Context(), "0001"); err != nil || !c.Offline || p.ID != "0001" {
 		t.Errorf("offline %v, %v", c.Offline, err)
 	}
-	if _, err := c.Index(t.Context()); !errors.Is(err, ErrUnreachable) {
+	if _, err := c.Index(t.Context()); !errors.Is(err, ErrUnreachable) || errors.Is(err, ErrUnavailable) {
 		t.Errorf("got %v", err)
 	}
 }

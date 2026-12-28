@@ -18,6 +18,9 @@ import (
 // ErrNone means that the image has no signature.
 var ErrNone = errors.New("the image is not signed")
 
+// ErrNotPublic means that the registry does not let everyone read the image.
+var ErrNotPublic = errors.New("the image is not public")
+
 // Signer is who must have signed an image.
 type Signer struct {
 	Issuer   string

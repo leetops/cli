@@ -45,11 +45,12 @@ type App struct {
 
 	catalogAddress string
 	yes            bool
+	fromLab        bool // the command comes from the shell of the scenario
 
 	// verify checks the signature of a published image before it is downloaded.
 	verify func(ctx context.Context, image, cacheDir string) error
 	// shell opens a shell in a container. Tests replace it.
-	shell func(id string) error
+	shell func(id, tools string) error
 }
 
 type command struct {
@@ -70,6 +71,7 @@ var groups = []struct {
 		{"start", "start <id>", "help.open", 1, (*App).start},
 	}},
 	{"help.during", []command{
+		{"brief", "brief", "help.brief", 0, (*App).brief},
 		{"check", "check", "help.check", 0, (*App).check},
 		{"hint", "hint", "help.hint", 0, (*App).hint},
 		{"shell", "shell", "help.shell", 0, (*App).openShell},
@@ -130,6 +132,11 @@ func (a *App) run(ctx context.Context, args []string) int {
 	default:
 		err = a.dispatch(ctx, words)
 	}
+	return a.report(err)
+}
+
+// report explains an error and returns the exit status.
+func (a *App) report(err error) int {
 	if err == nil {
 		return 0
 	}
@@ -190,6 +197,7 @@ func (a *App) explain(err error) string {
 		{docker.ErrNetwork, "error.no_internet", nil},
 		{docker.ErrPort, "error.port_in_use", nil},
 		{catalog.ErrAddress, "error.catalog_address", []any{"address", a.catalogAddress}},
+		{catalog.ErrUnavailable, "error.catalog_unavailable", []any{"address", a.catalogAddress}},
 		{catalog.ErrUnreachable, "error.catalog", []any{"address", a.catalogAddress}},
 		{catalog.ErrLocalImage, "error.local_image", nil},
 		{manifest.ErrNewerSchema, "error.newer_schema", nil},

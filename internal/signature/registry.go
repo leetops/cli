@@ -142,6 +142,8 @@ func (r *registry) read(ctx context.Context, address, accept string) ([]byte, er
 	case http.StatusOK:
 	case http.StatusNotFound:
 		return nil, errNotFound
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return nil, ErrNotPublic
 	default:
 		return nil, fmt.Errorf("the registry answered with status %d", resp.StatusCode)
 	}

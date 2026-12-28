@@ -5,6 +5,7 @@ package docker
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -243,10 +244,29 @@ func Exec(ctx context.Context, id string, stdin io.Reader, args ...string) (int,
 	return 0, nil
 }
 
+// Output runs a command in a container and returns what it printed.
+func Output(ctx context.Context, id string, stdin io.Reader, args ...string) (string, error) {
+	return command(ctx, stdin, append([]string{"exec", "--interactive", id}, args...)...)
+}
+
+// Stream runs a command in a container and returns its output while it runs.
+// The output ends when the context is cancelled.
+func Stream(ctx context.Context, id string, args ...string) (io.Reader, error) {
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", id}, args...)...) //nolint:gosec // arguments are never read by a shell
+	out, in := io.Pipe()
+	cmd.Stdout = in
+	cmd.WaitDelay = time.Second
+	if err := cmd.Start(); err != nil {
+		return nil, explain(err, "")
+	}
+	go func() { _ = in.CloseWithError(cmd.Wait()) }()
+	return out, nil
+}
+
 // Shell opens an interactive shell inside a container and waits for it to end.
-func Shell(id string) error {
-	const script = `if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi`
-	cmd := exec.Command("docker", "exec", "--interactive", "--tty", id, "sh", "-c", script) //nolint:gosec // the id comes from docker
+func Shell(id, tools string) error {
+	const script = `[ "$0" = sh ] || PATH=$PATH:$0; if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi`
+	cmd := exec.Command("docker", "exec", "--interactive", "--tty", id, "sh", "-c", script, cmp.Or(tools, "sh")) //nolint:gosec // the id comes from docker
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err := cmd.Run()
 	if _, ok := errors.AsType[*exec.ExitError](err); ok {

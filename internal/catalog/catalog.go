@@ -33,6 +33,8 @@ const (
 var (
 	ErrAddress     = errors.New("the address is not valid")
 	ErrUnreachable = errors.New("the catalog cannot be reached")
+	// ErrUnavailable means that the server answered, but without a catalog.
+	ErrUnavailable = errors.New("not available")
 	ErrNotFound    = errors.New("the scenario does not exist")
 	ErrLocalImage  = errors.New("the catalog cannot use local images")
 )
@@ -138,6 +140,10 @@ func get[T any](ctx context.Context, c *Catalog, name string, parse func([]byte)
 	return v, nil
 }
 
+func unavailable(status int) error {
+	return fmt.Errorf("%w: %w: status %d", ErrUnreachable, ErrUnavailable, status)
+}
+
 func (c *Catalog) read(ctx context.Context, name string) ([]byte, error) {
 	if c.url == nil {
 		data, err := os.ReadFile(filepath.Join(c.folder, filepath.FromSlash(name)))
@@ -165,10 +171,12 @@ func (c *Catalog) read(ctx context.Context, name string) ([]byte, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
+	case resp.StatusCode == http.StatusNotFound && name == "index.json":
+		return nil, unavailable(resp.StatusCode) // there is no catalog
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, ErrNotFound
 	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("%w: status %d", ErrUnreachable, resp.StatusCode)
+		return nil, unavailable(resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, sizeLimit+1))
 	if err != nil {

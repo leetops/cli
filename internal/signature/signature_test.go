@@ -159,3 +159,13 @@ func TestVerifyNeedsADigest(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateImage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	if _, err := newRegistry(server.URL, "leetops/x").bundles(t.Context(), "sha256:aaaa"); !errors.Is(err, ErrNotPublic) {
+		t.Errorf("got %v", err)
+	}
+}
