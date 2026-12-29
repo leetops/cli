@@ -18,6 +18,7 @@ import (
 	"github.com/leetops/cli/internal/signature"
 	"github.com/leetops/cli/internal/store"
 	"github.com/leetops/cli/internal/ui"
+	"github.com/leetops/cli/internal/update"
 	"github.com/leetops/cli/manifest"
 )
 
@@ -51,6 +52,8 @@ type App struct {
 	verify func(ctx context.Context, image, cacheDir string) error
 	// shell opens a shell in a container. Tests replace it.
 	shell func(id, tools string) error
+	// releases are the published versions of the CLI.
+	releases *update.Source
 }
 
 type command struct {
@@ -69,6 +72,7 @@ var groups = []struct {
 	{"help.start", []command{
 		{"list", "list", "help.list", 0, (*App).list},
 		{"start", "start <id>", "help.open", 1, (*App).start},
+		{"update", "update", "help.update", 0, (*App).update},
 	}},
 	{"help.during", []command{
 		{"brief", "brief", "help.brief", 0, (*App).brief},
@@ -90,7 +94,7 @@ func Run(ctx context.Context, args []string) int {
 }
 
 func newApp() *App {
-	return &App{ui: ui.New(), verify: signature.Verify, shell: docker.Shell}
+	return &App{ui: ui.New(), verify: signature.Verify, shell: docker.Shell, releases: update.GitHub()}
 }
 
 func (a *App) run(ctx context.Context, args []string) int {
@@ -127,8 +131,15 @@ func (a *App) run(ctx context.Context, args []string) int {
 		a.ui.Line("leetops ", Version)
 		return 0
 	case len(words) == 0:
+		tell := a.notice(ctx)
 		a.welcome()
+		tell()
 		return 0
+	case words[0] == "list":
+		tell := a.notice(ctx)
+		if err = a.dispatch(ctx, words); err == nil {
+			tell()
+		}
 	default:
 		err = a.dispatch(ctx, words)
 	}

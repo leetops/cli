@@ -97,6 +97,22 @@ func (s *Store) AddRecord(id string, record Record) error {
 	return s.write("progress.json", progress)
 }
 
+// UpdateCheck is the last time that the CLI looked for a new version.
+type UpdateCheck struct {
+	CheckedAt time.Time `json:"checked_at"`
+	Latest    string    `json:"latest"`
+}
+
+// UpdateCheck returns the last check, or an empty one.
+func (s *Store) UpdateCheck() (UpdateCheck, error) {
+	var check UpdateCheck
+	_, err := s.read("update.json", &check)
+	return check, err
+}
+
+// SaveUpdateCheck replaces the last check.
+func (s *Store) SaveUpdateCheck(check UpdateCheck) error { return s.write("update.json", check) }
+
 func (s *Store) read(name string, v any) (bool, error) {
 	data, err := os.ReadFile(filepath.Join(s.Dir, name))
 	if errors.Is(err, fs.ErrNotExist) {

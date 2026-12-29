@@ -14,6 +14,7 @@ import (
 	"github.com/leetops/cli/internal/docker"
 	"github.com/leetops/cli/internal/signature"
 	"github.com/leetops/cli/internal/ui"
+	"github.com/leetops/cli/internal/update"
 	"github.com/leetops/cli/scenario"
 )
 
@@ -23,6 +24,8 @@ type player struct {
 	home   string
 	verify func(context.Context, string, string) error
 	shell  func(id, tools string) error
+
+	releases *update.Source
 }
 
 func refuse(context.Context, string, string) error { return signature.ErrNone }
@@ -44,6 +47,8 @@ func (p *player) run(input string, args ...string) (int, string) {
 		ui:     &ui.UI{In: strings.NewReader(input), Out: &out, Width: 200},
 		verify: p.verify,
 		shell:  p.shell,
+
+		releases: p.releases,
 	}
 	// Clean-up functions run when the context of the test is already cancelled.
 	return a.run(context.WithoutCancel(p.t.Context()), args), out.String()

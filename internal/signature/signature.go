@@ -45,11 +45,21 @@ func Verify(ctx context.Context, image, cacheDir string) error {
 	if err != nil {
 		return err
 	}
-	keys, err := root.FetchTrustedRootWithOptions(tuf.DefaultOptions().WithContext(ctx).WithCachePath(cacheDir))
+	return verifyWith(ctx, bundles, digest, Publisher, tuf.DefaultOptions().WithCachePath(cacheDir))
+}
+
+// VerifyFile checks a file with signatures that were downloaded before. It
+// leaves nothing on the disk, because an administrator can be running it.
+func VerifyFile(ctx context.Context, bundles [][]byte, digest string, signer Signer) error {
+	return verifyWith(ctx, bundles, digest, signer, tuf.DefaultOptions().WithDisableLocalCache())
+}
+
+func verifyWith(ctx context.Context, bundles [][]byte, digest string, signer Signer, options *tuf.Options) error {
+	keys, err := root.FetchTrustedRootWithOptions(options.WithContext(ctx))
 	if err != nil {
 		return fmt.Errorf("download the public keys of Sigstore: %w", err)
 	}
-	return verifyAny(bundles, digest, Publisher, keys)
+	return verifyAny(bundles, digest, signer, keys)
 }
 
 // verifyAny succeeds when one of the signatures is good. Anyone who can write

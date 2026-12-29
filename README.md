@@ -47,6 +47,7 @@ leetops stop          # close it and clean up
 |---|---|
 | `leetops list` | List the scenarios. The solved ones are green |
 | `leetops start <id>` | Start a scenario from a clean container |
+| `leetops update` | Install the latest version, after checking its signature |
 | `leetops brief` | Read the mission again |
 | `leetops check` | Check the fix. Exits with 1 while the scenario is broken |
 | `leetops hint` | Show the hints, one at a time |
@@ -65,6 +66,7 @@ One scenario is open at a time. `leetops start ./folder` plays a scenario that i
 | `--catalog` | `LEETOPS_CATALOG` | Address or folder of the catalog |
 | `--lang` | `LEETOPS_LANG` | Language, `en` or `es`. English by default |
 | `--yes` | | Discard the open scenario without asking |
+| | `LEETOPS_NO_UPDATE_CHECK` | Set it to stop looking for new versions, once a day at most |
 | | `LEETOPS_HOME` | Folder of the local state, `~/.leetops` by default |
 
 ## Safety
