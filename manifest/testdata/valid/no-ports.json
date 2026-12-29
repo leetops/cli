@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "title": "Disk full",
+  "category": "linux-storage",
+  "difficulty": "hard",
+  "estimated_minutes": 1,
+  "checks": [{ "name": "space", "exec": { "command": ["sh", "-c", "true\ntrue"] } }],
+  "hints": ["Look at the disk usage."],
+  "root_cause": {
+    "options": { "logs": "A log without rotation", "backup": "An old backup" },
+    "answer": "logs"
+  }
+}

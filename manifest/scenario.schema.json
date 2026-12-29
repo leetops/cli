@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeetOps scenario manifest",
+  "description": "Scenario metadata, checks, hints and root cause question. Three rules are not expressed here and are enforced by the CLI: check names are unique, every port used by an http or tcp check is listed in ports, and the root cause answer is one of the options.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "title",
+    "category",
+    "difficulty",
+    "estimated_minutes",
+    "checks",
+    "hints",
+    "root_cause"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of the manifest format.",
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*[^\\s\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069][^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*$"
+    },
+    "category": {
+      "description": "Topic of the scenario, for example linux or networking.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 30
+    },
+    "difficulty": {
+      "enum": [
+        "easy",
+        "medium",
+        "hard"
+      ]
+    },
+    "estimated_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600
+    },
+    "author": {
+      "description": "GitHub user name of the author.",
+      "type": "string",
+      "maxLength": 39,
+      "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$"
+    },
+    "ports": {
+      "description": "Container ports the player can reach from the host.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/port"
+      },
+      "maxItems": 10
+    },
+    "checks": {
+      "description": "The scenario is solved when every check passes.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/check"
+      },
+      "maxItems": 20
+    },
+    "hints": {
+      "description": "Hints in the order they are revealed.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "maxLength": 500,
+        "pattern": "^[^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*[^\\s\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069][^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*$"
+      },
+      "maxItems": 10
+    },
+    "root_cause": {
+      "description": "Question asked once every check passes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "options",
+        "answer"
+      ],
+      "properties": {
+        "options": {
+          "description": "Possible causes, by identifier.",
+          "type": "object",
+          "minProperties": 2,
+          "maxProperties": 8,
+          "propertyNames": {
+            "maxLength": 30,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 120,
+            "pattern": "^[^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*[^\\s\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069][^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*$"
+          }
+        },
+        "answer": {
+          "description": "Identifier of the right option.",
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "http"
+          ]
+        },
+        {
+          "required": [
+            "tcp"
+          ]
+        },
+        {
+          "required": [
+            "exec"
+          ]
+        }
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*[^\\s\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069][^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*$"
+        },
+        "http": {
+          "description": "Passes when a GET request returns the expected status and, if set, the body contains the given text.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port",
+            "path",
+            "status"
+          ],
+          "properties": {
+            "port": {
+              "$ref": "#/$defs/port"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^/[!-~]*$"
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "contains": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^$|^[^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*[^\\s\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069][^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]*$"
+            }
+          }
+        },
+        "tcp": {
+          "description": "Passes when the port accepts a connection.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port"
+          ],
+          "properties": {
+            "port": {
+              "$ref": "#/$defs/port"
+            }
+          }
+        },
+        "exec": {
+          "description": "Passes when the command exits with status 0 inside the container.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "command"
+          ],
+          "properties": {
+            "command": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "maxItems": 32
+            }
+          }
+        }
+      }
+    }
+  }
+}

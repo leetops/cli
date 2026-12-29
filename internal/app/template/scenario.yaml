@@ -1,0 +1,20 @@
+schema_version: 1
+title: Write a short title
+category: linux
+difficulty: easy
+estimated_minutes: 10
+
+checks:
+  - name: The report can be read
+    exec:
+      command: [grep, -q, ready, /srv/report.txt]
+
+hints:
+  - Look at what is inside /srv.
+
+root_cause:
+  options:
+    disk-full: The disk is full
+    file-renamed: The file has another name
+    wrong-content: The file has the wrong content
+  answer: file-renamed
