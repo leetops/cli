@@ -33,6 +33,7 @@ func Open() (*Store, error) {
 type Session struct {
 	Scenario  scenario.Published `json:"scenario"`
 	Container string             `json:"container"`
+	Cluster   string             `json:"cluster,omitempty"`
 	StartedAt time.Time          `json:"started_at"`
 	Hints     int                `json:"hints"`
 

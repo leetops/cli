@@ -48,6 +48,7 @@
   "start.downloading": "Downloading the image",
   "start.verifying": "Checking the signature",
   "start.starting": "Starting the environment",
+  "start.cluster": "Starting Kubernetes, this takes about 20 seconds",
   "start.image_ready": "Image ready",
   "start.started": "Environment started",
   "start.untrusted": "This folder will be built and run on your computer. Continue only if you trust its author.",
@@ -87,6 +88,7 @@
   "confirm.yes": "y yes",
 
   "stop.done": "{scenario} closed. Nothing was left behind.",
+  "stop.cluster": "{scenario} closed. Only the Kubernetes image stays, for the next scenario. To delete it: {command}",
   "stop.none": "There is no open scenario.",
 
   "postmortem.locked": "Solve {scenario} first. The postmortem tells you what happened.",
@@ -113,6 +115,7 @@
   "error.no_internet": "Could not download it. Check your internet connection and try again.",
   "error.port_in_use": "Docker could not open a port on this computer because it is in use. Try again to get a different one.",
   "error.docker": "Docker reported an error:\n{detail}",
+  "error.cluster": "Kubernetes did not start in this Docker. It needs 1 GB of free memory and Docker without the rootless mode. Close other containers and try again.",
   "error.catalog": "Could not reach the catalog at {address}, and there is no saved copy. Check your internet connection and try again.",
   "error.catalog_unavailable": "The catalog at {address} is not available right now, and there is no saved copy. Your connection works. Try again later.",
   "error.catalog_address": "The catalog must be an https address, an address on this computer or a folder: {address}",

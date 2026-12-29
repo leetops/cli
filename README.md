@@ -11,14 +11,14 @@ It needs [Docker](https://docs.docker.com/get-docker/). All the files are on the
 Linux and macOS. Change `linux_amd64` to `linux_arm64`, `darwin_arm64` (Apple silicon) or `darwin_amd64` (Intel) if you need it:
 
 ```sh
-curl -fsSL https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_linux_amd64.tar.gz | tar -xz leetops
-sudo install leetops /usr/local/bin/
+curl -fsSL https://github.com/leetops/cli/releases/download/v0.1.0-beta.2/leetops_0.1.0-beta.2_linux_amd64.tar.gz | tar -xz leetops
+sudo mkdir -p /usr/local/bin && sudo install leetops /usr/local/bin/
 ```
 
 Windows, in PowerShell. Open a new window when it ends:
 
 ```powershell
-curl.exe -fsSLo leetops.zip https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_windows_amd64.zip
+curl.exe -fsSLo leetops.zip https://github.com/leetops/cli/releases/download/v0.1.0-beta.2/leetops_0.1.0-beta.2_windows_amd64.zip
 Expand-Archive leetops.zip "$HOME\leetops" -Force
 [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\leetops", "User")
 ```
@@ -26,7 +26,7 @@ Expand-Archive leetops.zip "$HOME\leetops" -Force
 With Go 1.27.4 or later:
 
 ```sh
-go install github.com/leetops/cli/cmd/leetops@v0.1.0-beta.1
+go install github.com/leetops/cli/cmd/leetops@v0.1.0-beta.2
 ```
 
 To check where a file comes from: `gh attestation verify <file> --repo leetops/cli`.
@@ -59,6 +59,8 @@ leetops stop          # close it and clean up
 | `leetops test <folder>` | Check that a scenario starts broken and that its solution works |
 
 `brief`, `check`, `hint` and `postmortem` also work inside the shell of the scenario, so one terminal is enough. All the commands work from a second terminal too.
+
+Kubernetes scenarios start a real cluster in Docker, so you do not need one. They use up to 1.5 GB of memory, and they do not work with rootless Docker. The cluster runs in a privileged container that comes only from the signed LeetOps image; your shell and the files of the authors never get those privileges.
 
 One scenario is open at a time. `leetops start ./folder` plays a scenario that is not published.
 

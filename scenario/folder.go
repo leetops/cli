@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -114,6 +115,10 @@ func Load(dir string) (*Folder, error) {
 		}
 	}
 
+	if f.Manifest != nil && f.Manifest.Environment == manifest.Kubernetes && !hasManifests(files) {
+		errs = append(errs, errors.New("manifests: must have at least one .yaml file for Kubernetes"))
+	}
+
 	f.Solution = files[SolutionFile]
 	for name, data := range files {
 		if !slices.Contains(private, name) {
@@ -125,6 +130,15 @@ func Load(dir string) (*Folder, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+func hasManifests(files map[string][]byte) bool {
+	for name := range files {
+		if ok, _ := path.Match("manifests/*.yaml", name); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // readTranslations reads the languages of a folder. A translation is optional,
@@ -164,11 +178,11 @@ func readTranslations(files map[string][]byte, m *manifest.Manifest) (map[string
 func readFiles(dir string) (map[string][]byte, error) {
 	files := make(map[string][]byte)
 	size := int64(0)
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || path == dir {
+	err := filepath.WalkDir(dir, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || file == dir {
 			return err
 		}
-		rel, err := filepath.Rel(dir, path)
+		rel, err := filepath.Rel(dir, file)
 		if err != nil {
 			return err
 		}
@@ -192,7 +206,7 @@ func readFiles(dir string) (map[string][]byte, error) {
 		if len(files) == MaxFiles {
 			return fmt.Errorf("the folder has more than %d files", MaxFiles)
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(file)
 		if err != nil {
 			return err
 		}

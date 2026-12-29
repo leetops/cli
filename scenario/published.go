@@ -19,6 +19,9 @@ type Published struct {
 	ID    string `json:"id"`
 	Slug  string `json:"slug"`
 	Image string `json:"image"`
+
+	// ClusterImage runs with privileges, so it is always an image of LeetOps.
+	ClusterImage string `json:"cluster_image,omitempty"`
 	manifest.Manifest
 	Brief        string                 `json:"brief"`
 	Postmortem   string                 `json:"postmortem"`
@@ -33,13 +36,21 @@ type Translation struct {
 	Postmortem string `json:"postmortem"`
 }
 
-// Publish joins a folder with what the publisher assigns to it.
+// ClusterImage is the cluster for the folders of this computer.
+const ClusterImage = "ghcr.io/leetops/base-kubernetes:cluster-1"
+
+// Publish joins a folder with what the publisher assigns to it. The publisher
+// replaces the cluster image with its digest.
 func Publish(f *Folder, id, image string) *Published {
-	return &Published{
+	p := &Published{
 		ID: id, Slug: f.Slug, Image: image, Manifest: *f.Manifest, Brief: f.Brief, Postmortem: f.Postmortem,
 		Languages:    append([]string{"en"}, slices.Sorted(maps.Keys(f.Translations))...),
 		Translations: f.Translations,
 	}
+	if p.Environment == manifest.Kubernetes {
+		p.ClusterImage = ClusterImage
+	}
+	return p
 }
 
 // In returns the scenario with the texts of a language, or itself if it is not
@@ -89,6 +100,8 @@ var (
 	// imagePattern accepts published images, by digest, and images built on this
 	// computer, which are never downloaded.
 	imagePattern = regexp.MustCompile(`^(ghcr\.io/leetops/[a-z0-9-]+@sha256:[0-9a-f]{64}|leetops-local/[a-z0-9-]+:latest)$`)
+
+	clusterPattern = regexp.MustCompile(`^ghcr\.io/leetops/base-kubernetes@sha256:[0-9a-f]{64}$`)
 )
 
 // IsID reports whether s is a scenario number.
@@ -123,6 +136,14 @@ func (p *Published) Validate() error {
 	}
 	if !imagePattern.MatchString(p.Image) {
 		errs = append(errs, errors.New("image: must be a LeetOps image with its digest"))
+	}
+	switch {
+	case p.Environment != manifest.Kubernetes:
+		if p.ClusterImage != "" {
+			errs = append(errs, errors.New("cluster_image: only Kubernetes scenarios have it"))
+		}
+	case !clusterPattern.MatchString(p.ClusterImage) && (p.ClusterImage != ClusterImage || !IsLocalImage(p.Image)):
+		errs = append(errs, errors.New("cluster_image: must be the LeetOps cluster with its digest"))
 	}
 	errs = append(errs, p.Manifest.Validate(), checkDocument("brief", p.Brief), checkDocument("postmortem", p.Postmortem))
 	if want := append([]string{"en"}, slices.Sorted(maps.Keys(p.Translations))...); !slices.Equal(p.Languages, want) {

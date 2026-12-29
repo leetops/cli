@@ -182,23 +182,61 @@ type Container struct {
 	Hostname string
 	Ports    []int
 	Role     Role
+
+	// Cluster is the container whose network this one joins. It then takes the
+	// host name and the ports of that container.
+	Cluster string
 }
 
 func (c Container) args() []string {
-	args := append([]string{"run", "--detach"}, restrictions...)
-	args = append(args, "--name", c.Name, "--hostname", c.Hostname, "--label", Label+"="+string(c.Role))
+	args := append([]string{"run", "--detach", "--name", c.Name, "--label", Label + "=" + string(c.Role)}, restrictions...)
+	if c.Cluster != "" {
+		return append(args, "--network", "container:"+c.Cluster, c.Image)
+	}
+	return append(append(args, c.network()...), c.Image)
+}
+
+func (c Container) network() []string {
+	args := []string{"--hostname", c.Hostname}
 	for _, port := range c.Ports {
 		args = append(args, "--publish", fmt.Sprintf("127.0.0.1::%d", port))
 	}
-	return append(args, c.Image)
+	return args
+}
+
+// clusterArgs starts the cluster of a Kubernetes scenario. It needs privileges
+// to create containers, so it must only receive the image of LeetOps.
+func (c Container) clusterArgs() []string {
+	args := []string{
+		"run", "--detach", "--name", c.Name, "--label", Label + "=" + string(c.Role),
+		"--privileged",
+		"--tmpfs=/run",
+		"--pull=never",
+		"--restart=no",
+		"--no-healthcheck",
+		"--memory=1g",
+		"--memory-swap=1g",
+		"--cpus=1",
+		"--pids-limit=2048",
+		"--log-driver=json-file",
+		"--log-opt=max-size=10m",
+	}
+	return append(append(args, c.network()...), c.Image)
 }
 
 // Run starts a container with the fixed restrictions and returns its id.
-func Run(ctx context.Context, c Container) (string, error) {
-	id, err := command(ctx, nil, c.args()...)
+func Run(ctx context.Context, c Container) (string, error) { return run(ctx, c.Name, c.args()) }
+
+// RunCluster starts the cluster of a Kubernetes scenario and returns its id.
+func RunCluster(ctx context.Context, c Container) (string, error) {
+	return run(ctx, c.Name, c.clusterArgs())
+}
+
+func run(ctx context.Context, name string, args []string) (string, error) {
+	id, err := command(ctx, nil, args...)
 	if err != nil {
 		// A container that could not start still exists.
-		_ = Remove(context.WithoutCancel(ctx), c.Name)
+		_ = Remove(context.WithoutCancel(ctx), name)
 	}
 	return id, err
 }

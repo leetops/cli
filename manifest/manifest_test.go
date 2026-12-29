@@ -40,8 +40,8 @@ func TestParseJSONInvalid(t *testing.T) {
 	cases := []struct {
 		name, old, new, want string
 	}{
-		{"schema version", `"schema_version": 1`, `"schema_version": 0`, "schema_version: must be 1"},
-		{"newer schema", `"schema_version": 1`, `"schema_version": 2`, "newer schema_version"},
+		{"schema version", `"schema_version": 1`, `"schema_version": 0`, "schema_version: must be between 1 and 2"},
+		{"newer schema", `"schema_version": 1`, `"schema_version": 3`, "newer schema_version"},
 		{"number from the author", `"category"`, `"id": "0001", "category"`, "id"},
 		{"image from the author", `"category"`, `"image": "x", "category"`, "image"},
 		{"blank title", `"Nginx won’t start"`, `" "`, "title: must not be empty"},
@@ -77,6 +77,8 @@ func TestParseJSONInvalid(t *testing.T) {
 		{"unknown field", `"category"`, `"privileged": true, "category"`, "privileged"},
 		{"field name case", `"title"`, `"Title"`, "Title"},
 		{"duplicate field", `"category"`, `"title": "x", "category"`, "duplicate"},
+		{"environment", `"category"`, `"environment": "docker", "category"`, "environment: must be kubernetes"},
+		{"environment in version 1", `"category"`, `"environment": "kubernetes", "category"`, "environment: needs schema_version 2"},
 		{"null", `"ports": [80]`, `"ports": null`, `null is not allowed at "/ports"`},
 	}
 	valid := string(readFile(t, "testdata/valid/all-checks.json"))

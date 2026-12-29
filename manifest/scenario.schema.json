@@ -16,8 +16,11 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "Version of the manifest format.",
-      "const": 1
+      "description": "Version of the manifest format. The environment needs version 2.",
+      "enum": [
+        1,
+        2
+      ]
     },
     "title": {
       "type": "string",
@@ -47,6 +50,10 @@
       "type": "string",
       "maxLength": 39,
       "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$"
+    },
+    "environment": {
+      "description": "What the scenario needs besides its container. Leave it out for a single container.",
+      "const": "kubernetes"
     },
     "ports": {
       "description": "Container ports the player can reach from the host.",

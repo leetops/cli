@@ -30,6 +30,27 @@ func TestContainerArguments(t *testing.T) {
 	}
 }
 
+// The container of the player joins the cluster without getting its privileges.
+func TestClusterArguments(t *testing.T) {
+	c := Container{Image: "image", Name: "name", Hostname: "host", Ports: []int{80}, Role: Play}
+	cluster := c.clusterArgs()
+	for _, want := range []string{"--privileged", "--memory=1g", "--pull=never", "127.0.0.1::80", "host"} {
+		if !slices.Contains(cluster, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	c.Cluster = "id"
+	player := c.args()
+	if !slices.Contains(player, "container:id") || !slices.Contains(player, "--cap-drop=ALL") {
+		t.Errorf("unexpected arguments %q", player)
+	}
+	for _, bad := range []string{"--privileged", "--publish", "--hostname"} {
+		if slices.Contains(player, bad) {
+			t.Errorf("unexpected argument %s", bad)
+		}
+	}
+}
+
 func TestExplain(t *testing.T) {
 	failure := errors.New("exit status 1")
 	for text, want := range map[string]error{

@@ -11,8 +11,13 @@ import (
 	"io"
 )
 
-// SchemaVersion is the manifest format version supported by this package.
-const SchemaVersion = 1
+// SchemaVersion is the newest manifest format supported by this package. Version
+// 2 adds the environment.
+const SchemaVersion = 2
+
+// Kubernetes is the environment with a cluster next to the container of the
+// player.
+const Kubernetes = "kubernetes"
 
 // ErrNewerSchema means that the manifest needs a newer version of the CLI.
 var ErrNewerSchema = errors.New("the manifest uses a newer schema_version than this program supports")
@@ -34,6 +39,7 @@ type Manifest struct {
 	Difficulty       Difficulty `json:"difficulty"`
 	EstimatedMinutes int        `json:"estimated_minutes"`
 	Author           string     `json:"author,omitempty"`
+	Environment      string     `json:"environment,omitempty"`
 	Ports            []int      `json:"ports,omitempty"`
 	Checks           []Check    `json:"checks"`
 	Hints            []string   `json:"hints"`

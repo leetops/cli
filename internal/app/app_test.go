@@ -313,6 +313,57 @@ func TestContainerIsRestricted(t *testing.T) {
 	}
 }
 
+// What a hostile author writes must be refused by the cluster itself.
+func TestClusterRefuses(t *testing.T) {
+	needDocker(t)
+	for _, image := range []string{scenario.ClusterImage, "ghcr.io/leetops/base-kubernetes:1"} {
+		if found, err := docker.HasImage(t.Context(), image); !found || err != nil {
+			t.Skipf("needs the image %s: %v", image, err)
+		}
+	}
+	p := newPlayer(t)
+	pod := func(spec string) string {
+		return "{apiVersion: v1, kind: Pod, metadata: {name: x}, spec: {" + spec + "}}"
+	}
+	binding := "roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: default, namespace: default}]}"
+	for name, object := range map[string]string{
+		"privileged":      pod("containers: [{name: a, image: busybox, securityContext: {privileged: true}}]"),
+		"host-path":       pod("containers: [{name: a, image: busybox}], volumes: [{name: h, hostPath: {path: /}}]"),
+		"host-network":    pod("hostNetwork: true, containers: [{name: a, image: busybox}]"),
+		"host-pid":        pod("hostPID: true, containers: [{name: a, image: busybox}]"),
+		"namespace":       "{apiVersion: v1, kind: Namespace, metadata: {name: x, labels: {pod-security.kubernetes.io/enforce: privileged}}}",
+		"cluster-binding": "{apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRoleBinding, metadata: {name: x}, " + binding,
+		"admin-binding":   "{apiVersion: rbac.authorization.k8s.io/v1, kind: RoleBinding, metadata: {name: x}, " + binding,
+		"system":          "{apiVersion: v1, kind: ConfigMap, metadata: {name: x, namespace: kube-system}}",
+		"volume":          "{apiVersion: v1, kind: PersistentVolume, metadata: {name: x}, spec: {capacity: {storage: 1Gi}, accessModes: [ReadWriteOnce], hostPath: {path: /}}}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "hostile-"+name)
+			p.expect(0, "", "", "new", dir)
+			if err := os.Mkdir(filepath.Join(dir, "manifests"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, scenario.ManifestFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for file, text := range map[string]string{
+				scenario.ManifestFile: strings.Replace(string(data), "schema_version: 1", "schema_version: 2\nenvironment: kubernetes", 1),
+				scenario.DockerFile:   "FROM ghcr.io/leetops/base-kubernetes:1\nCOPY break.sh /\nCOPY manifests /manifests\n",
+				"manifests/x.yaml":    object,
+			} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p.expect(1, "orbidden", "", "start", dir)
+			if left, err := docker.Containers(t.Context(), docker.Play); err != nil || len(left) != 0 {
+				t.Errorf("containers left: %v, %v", left, err)
+			}
+		})
+	}
+}
+
 // An image that is not signed must not be downloaded, even if it is known.
 func TestUnsignedImage(t *testing.T) {
 	needDocker(t)
