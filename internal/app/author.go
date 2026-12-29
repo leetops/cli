@@ -21,6 +21,8 @@ const (
 
 	// settle is how long a service may take to come up after the solution.
 	settle = 20 * time.Second
+	// settleCluster is longer, because Kubernetes replaces the pods first.
+	settleCluster = time.Minute
 	// boot is how long a scenario may take to look broken for good.
 	boot = 2 * time.Second
 )
@@ -93,6 +95,10 @@ func (a *App) test(ctx context.Context, dir string) error {
 		done("")
 		return err
 	}
+	if err := prepareCluster(ctx, clusterImage(folder)); err != nil {
+		done("")
+		return err
+	}
 	done(t("start.image_ready"))
 	for round := range testRounds {
 		u.Line()
@@ -109,6 +115,10 @@ func (a *App) test(ctx context.Context, dir string) error {
 	return nil
 }
 
+func clusterImage(folder *scenario.Folder) string {
+	return scenario.Publish(folder, "", "").ClusterImage
+}
+
 func (a *App) testRound(ctx context.Context, folder *scenario.Folder, image string) error {
 	u, t := a.ui, a.texts.T
 	env, err := engine.Start(ctx, docker.Container{
@@ -117,11 +127,11 @@ func (a *App) testRound(ctx context.Context, folder *scenario.Folder, image stri
 		Hostname: folder.Slug,
 		Ports:    folder.Manifest.Ports,
 		Role:     docker.Test,
-	})
+	}, clusterImage(folder))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = docker.Remove(context.WithoutCancel(ctx), env.Container) }()
+	defer func() { _ = env.Remove(context.WithoutCancel(ctx)) }()
 
 	// A healthy service may need a moment, so an early failure proves nothing.
 	select {
@@ -145,7 +155,11 @@ func (a *App) testRound(ctx context.Context, folder *scenario.Folder, image stri
 	if status != 0 {
 		return problem("test.solution_failed", "status", status)
 	}
-	results, err = env.WaitSolved(ctx, folder.Manifest.Checks, settle)
+	limit := settle
+	if env.Cluster != "" {
+		limit = settleCluster
+	}
+	results, err = env.WaitSolved(ctx, folder.Manifest.Checks, limit)
 	if err != nil {
 		return err
 	}

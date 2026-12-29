@@ -212,6 +212,7 @@ func (a *App) explain(err error) string {
 		{catalog.ErrUnreachable, "error.catalog", []any{"address", a.catalogAddress}},
 		{catalog.ErrLocalImage, "error.local_image", nil},
 		{manifest.ErrNewerSchema, "error.newer_schema", nil},
+		{engine.ErrCluster, "error.cluster", nil},
 		{engine.ErrStopped, "error.gone", []any{"command", "leetops start"}},
 	} {
 		if errors.Is(err, known.err) {

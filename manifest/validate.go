@@ -48,8 +48,13 @@ func (m *Manifest) Validate() error {
 		errs = append(errs, fmt.Errorf("%s: %s", field, fmt.Sprintf(format, args...)))
 	}
 
-	if m.SchemaVersion != SchemaVersion {
-		fail("schema_version", "must be %d", SchemaVersion)
+	if m.SchemaVersion < 1 || m.SchemaVersion > SchemaVersion {
+		fail("schema_version", "must be between 1 and %d", SchemaVersion)
+	}
+	if m.Environment != "" && m.Environment != Kubernetes {
+		fail("environment", "must be %s, or be left out", Kubernetes)
+	} else if m.Environment != "" && m.SchemaVersion == 1 {
+		fail("environment", "needs schema_version 2")
 	}
 	text := func(field, value string, limit int) {
 		if problem := textProblem(value, limit); problem != "" {

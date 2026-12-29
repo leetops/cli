@@ -3,6 +3,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,49 +22,129 @@ const (
 	checkTimeout = 5 * time.Second
 	bodyLimit    = 1 << 20
 
+	// clusterTimeout is how long Kubernetes may take to start.
+	clusterTimeout = 3 * time.Minute
+
 	// silence is how long an open port may stay quiet before it counts as open.
 	silence = 500 * time.Millisecond
 )
 
-// ErrStopped means that the container stopped by itself.
-var ErrStopped = errors.New("the container stopped")
+var (
+	// ErrStopped means that a container stopped by itself.
+	ErrStopped = errors.New("the container stopped")
+	// ErrCluster means that Kubernetes did not start.
+	ErrCluster = errors.New("the cluster did not start")
+)
 
 // Environment is a running scenario.
 type Environment struct {
 	Container string
+	Cluster   string      // the container of the cluster, or ""
 	Ports     map[int]int // container port to port of this computer
 }
 
-// Start runs a container and finds its ports.
-func Start(ctx context.Context, c docker.Container) (*Environment, error) {
-	id, err := docker.Run(ctx, c)
-	if err != nil {
-		return nil, err
+// Start runs a container and finds its ports. With a cluster image, it starts
+// the cluster first and applies the files of the scenario.
+func Start(ctx context.Context, c docker.Container, clusterImage string) (env *Environment, err error) {
+	env = &Environment{}
+	defer func() {
+		if err != nil {
+			_ = env.Remove(context.WithoutCancel(ctx))
+			env = nil
+		}
+	}()
+	config := ""
+	if clusterImage != "" {
+		cluster := c
+		cluster.Image, cluster.Name = clusterImage, c.Name+"-cluster"
+		if env.Cluster, err = docker.RunCluster(ctx, cluster); err != nil {
+			return env, err
+		}
+		if config, err = openCluster(ctx, env.Cluster); err != nil {
+			return env, err
+		}
+		c.Cluster = env.Cluster
 	}
-	env, err := Attach(ctx, id, c.Ports)
-	if err != nil {
-		_ = docker.Remove(context.WithoutCancel(ctx), id)
+	if env.Container, err = docker.Run(ctx, c); err != nil {
+		return env, err
+	}
+	if clusterImage != "" {
+		if err = apply(ctx, env.Container, config); err != nil {
+			return env, err
+		}
+	}
+	return env, env.attach(ctx, c.Ports)
+}
+
+// openCluster waits until the cluster is ready and returns the configuration
+// that gives the player access to it.
+func openCluster(ctx context.Context, id string) (string, error) {
+	limited, cancel := context.WithTimeout(ctx, clusterTimeout)
+	defer cancel()
+	config, err := docker.Output(limited, id, nil, "leetops-open")
+	if err != nil && ctx.Err() == nil {
+		return "", fmt.Errorf("%w: %w", ErrCluster, err)
+	}
+	return config, err
+}
+
+// apply creates what the author wrote, with the permissions of the player. The
+// files are deleted, because they could give away the fault.
+func apply(ctx context.Context, id, config string) error {
+	const script = `umask 77 && mkdir -p "$HOME/.kube" && cat >"$HOME/.kube/config" && kubectl apply --filename /manifests && rm -r /manifests`
+	_, err := docker.Output(ctx, id, strings.NewReader(config), "sh", "-c", script)
+	return err
+}
+
+// Attach finds an environment that is already running.
+func Attach(ctx context.Context, container, cluster string, ports []int) (*Environment, error) {
+	env := &Environment{Container: container, Cluster: cluster}
+	if err := env.attach(ctx, ports); err != nil {
 		return nil, err
 	}
 	return env, nil
 }
 
-// Attach finds the ports of a container that is already running.
-func Attach(ctx context.Context, id string, ports []int) (*Environment, error) {
-	running, err := docker.Running(ctx, id)
-	if err != nil {
-		return nil, err
+func (e *Environment) attach(ctx context.Context, ports []int) error {
+	if err := e.running(ctx); err != nil {
+		return err
 	}
-	if !running {
-		return nil, ErrStopped
-	}
-	env := &Environment{Container: id, Ports: make(map[int]int)}
+	e.Ports = make(map[int]int)
+	var err error
 	for _, port := range ports {
-		if env.Ports[port], err = docker.HostPort(ctx, id, port); err != nil {
-			return nil, err
+		if e.Ports[port], err = docker.HostPort(ctx, cmp.Or(e.Cluster, e.Container), port); err != nil {
+			return err
 		}
 	}
-	return env, nil
+	return nil
+}
+
+// running returns ErrStopped if a part of the environment is not running.
+func (e *Environment) running(ctx context.Context) error {
+	for _, id := range []string{e.Cluster, e.Container} {
+		if id == "" {
+			continue
+		}
+		running, err := docker.Running(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !running {
+			return ErrStopped
+		}
+	}
+	return nil
+}
+
+// Remove deletes everything that Start created.
+func (e *Environment) Remove(ctx context.Context) error {
+	var errs []error
+	for _, id := range []string{e.Container, e.Cluster} {
+		if id != "" {
+			errs = append(errs, docker.Remove(ctx, id))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Reason says why a check failed: the key of a text and its arguments.
@@ -107,8 +188,8 @@ func (e *Environment) Check(ctx context.Context, checks []manifest.Check) ([]Res
 		results = append(results, result)
 	}
 	// An exec check cannot tell a failed command from a stopped container.
-	if running, err := docker.Running(ctx, e.Container); err != nil || !running {
-		return nil, errors.Join(err, ErrStopped)
+	if err := e.running(ctx); err != nil {
+		return nil, err
 	}
 	return results, nil
 }

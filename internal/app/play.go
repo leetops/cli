@@ -127,10 +127,14 @@ func (a *App) start(ctx context.Context, arg string) error {
 	if err := a.prepareImage(ctx, p, folder); err != nil {
 		return err
 	}
-	done := u.Step(t("start.starting"))
+	starting := "start.starting"
+	if p.ClusterImage != "" {
+		starting = "start.cluster"
+	}
+	done := u.Step(t(starting))
 	env, err := engine.Start(ctx, docker.Container{
 		Image: p.Image, Name: "leetops-" + p.Slug, Hostname: p.Slug, Ports: p.Ports, Role: docker.Play,
-	})
+	}, p.ClusterImage)
 	if err != nil {
 		done("")
 		if errors.Is(err, engine.ErrStopped) {
@@ -138,10 +142,10 @@ func (a *App) start(ctx context.Context, arg string) error {
 		}
 		return err
 	}
-	session := &store.Session{Scenario: *p, Container: env.Container, StartedAt: time.Now()}
+	session := &store.Session{Scenario: *p, Container: env.Container, Cluster: env.Cluster, StartedAt: time.Now()}
 	if err := a.store.SaveSession(session); err != nil {
 		done("")
-		_ = docker.Remove(context.WithoutCancel(ctx), env.Container)
+		_ = env.Remove(context.WithoutCancel(ctx))
 		return err
 	}
 	done(t("start.started"))
@@ -216,6 +220,10 @@ func (a *App) prepareImage(ctx context.Context, p *scenario.Published, folder *s
 			done("")
 			return err
 		}
+		if err := prepareCluster(ctx, p.ClusterImage); err != nil {
+			done("")
+			return err
+		}
 		done(t("start.image_ready"))
 		return nil
 	}
@@ -228,12 +236,43 @@ func (a *App) prepareImage(ctx context.Context, p *scenario.Published, folder *s
 		if !found {
 			return problem("error.image_missing", "image", p.Image)
 		}
+		if err := prepareCluster(ctx, p.ClusterImage); err != nil {
+			return err
+		}
 		u.Pass(t("start.image_ready"))
 		return nil
 	}
 
+	images := []string{p.Image}
+	if p.ClusterImage != "" {
+		images = append(images, p.ClusterImage)
+	}
+	for _, image := range images {
+		if err := a.download(ctx, image); err != nil {
+			return err
+		}
+	}
+	u.Pass(t("start.image_ready"))
+	return nil
+}
+
+// prepareCluster finds the cluster for a local folder, like Docker does with
+// its base image.
+func prepareCluster(ctx context.Context, image string) error {
+	if image == "" {
+		return nil
+	}
+	if found, err := docker.HasImage(ctx, image); found || err != nil {
+		return err
+	}
+	return docker.Pull(ctx, image)
+}
+
+// download gets a published image, only if its signature is good.
+func (a *App) download(ctx context.Context, image string) error {
+	u, t := a.ui, a.texts.T
 	done := u.Step(t("start.verifying"))
-	if err := a.verify(ctx, p.Image, filepath.Join(a.store.Dir, "sigstore")); err != nil {
+	if err := a.verify(ctx, image, filepath.Join(a.store.Dir, "sigstore")); err != nil {
 		done("")
 		if errors.Is(err, context.Canceled) {
 			return err
@@ -247,20 +286,13 @@ func (a *App) prepareImage(ctx context.Context, p *scenario.Published, folder *s
 		return problem("error.unsigned", "detail", err)
 	}
 	done("")
-	found, err := docker.HasImage(ctx, p.Image)
-	if err != nil {
+	found, err := docker.HasImage(ctx, image)
+	if found || err != nil {
 		return err
 	}
-	if !found {
-		done = u.Step(t("start.downloading"))
-		if err := docker.Pull(ctx, p.Image); err != nil {
-			done("")
-			return err
-		}
-		done("")
-	}
-	u.Pass(t("start.image_ready"))
-	return nil
+	done = u.Step(t("start.downloading"))
+	defer done("")
+	return docker.Pull(ctx, image)
 }
 
 func (a *App) sessionProblem() error {
@@ -276,7 +308,7 @@ func (a *App) open(ctx context.Context) (*store.Session, *engine.Environment, er
 	if session == nil {
 		return nil, nil, problem("error.none_open", "command", "leetops start <id>")
 	}
-	env, err := engine.Attach(ctx, session.Container, session.Scenario.Ports)
+	env, err := engine.Attach(ctx, session.Container, session.Cluster, session.Scenario.Ports)
 	if errors.Is(err, engine.ErrStopped) {
 		return nil, nil, a.gone(session)
 	}
@@ -463,6 +495,10 @@ func (a *App) stop(ctx context.Context, _ string) error {
 	name := "LeetOps"
 	if session != nil {
 		name = a.title(session)
+	}
+	if session != nil && session.Scenario.ClusterImage != "" {
+		a.ui.Pass(a.texts.T("stop.cluster", "scenario", name, "command", "docker image rm "+session.Scenario.ClusterImage))
+		return nil
 	}
 	a.ui.Pass(a.texts.T("stop.done", "scenario", name))
 	return nil

@@ -60,6 +60,8 @@ leetops stop          # close it and clean up
 
 `brief`, `check`, `hint` and `postmortem` also work inside the shell of the scenario, so one terminal is enough. All the commands work from a second terminal too.
 
+Kubernetes scenarios start a real cluster in Docker, so you do not need one. They use up to 1.5 GB of memory, and they do not work with rootless Docker. The cluster runs in a privileged container that comes only from the signed LeetOps image; your shell and the files of the authors never get those privileges.
+
 One scenario is open at a time. `leetops start ./folder` plays a scenario that is not published.
 
 | Option | Variable | Description |

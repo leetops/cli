@@ -234,7 +234,7 @@ func TestParsePublishedHostile(t *testing.T) {
 		{"unknown field", `"slug"`, `"privileged": true, "slug"`, "privileged"},
 		{"language", `"en"`, `"../en"`, "languages:"},
 		{"language of a translation", `"languages"`, `"translations": {"../x": {}}, "languages"`, "is not a language code"},
-		{"newer schema with new fields", `"schema_version": 1`, `"schema_version": 2, "containers": []`, "newer schema_version"},
+		{"newer schema with new fields", `"schema_version": 1`, `"schema_version": 3, "containers": []`, "newer schema_version"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -246,6 +246,49 @@ func TestParsePublishedHostile(t *testing.T) {
 				t.Errorf("got error %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestKubernetes(t *testing.T) {
+	dir := copyExample(t)
+	replace(t, dir, ManifestFile, "schema_version: 1", "schema_version: 2\nenvironment: kubernetes")
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "manifests: must have at least one") {
+		t.Fatalf("got error %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "manifests"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "manifests/app.yaml", "kind: Pod\n")
+	replace(t, dir, DockerFile, "COPY app.py", "COPY manifests /manifests\nCOPY app.py")
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Only the cluster of LeetOps can run with privileges.
+	digest := "@sha256:" + strings.Repeat("a", 64)
+	image := "ghcr.io/leetops/scenarios" + digest
+	for cluster, good := range map[string]bool{
+		"ghcr.io/leetops/base-kubernetes" + digest: true,
+		"":                                      false,
+		ClusterImage:                            false,
+		image:                                   false,
+		"ghcr.io/evil/base-kubernetes" + digest: false,
+		"rancher/k3s" + digest:                  false,
+	} {
+		p := Publish(f, "0001", image)
+		p.ClusterImage = cluster
+		if err := p.Validate(); (err == nil) != good {
+			t.Errorf("%q: got error %v", cluster, err)
+		}
+	}
+	if err := Publish(f, "0001", LocalImage(f.Slug)).Validate(); err != nil {
+		t.Errorf("a local scenario must use the local cluster: %v", err)
+	}
+	p := published(t)
+	p.ClusterImage = "ghcr.io/leetops/base-kubernetes" + digest
+	if p.Validate() == nil {
+		t.Error("a scenario without Kubernetes must not have a cluster")
 	}
 }
 
