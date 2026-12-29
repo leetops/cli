@@ -2,17 +2,34 @@
 
 Command-line client for [LeetOps](https://github.com/leetops): troubleshooting challenges for DevOps, SRE and security engineers. Each scenario is a broken system that runs in Docker on your own machine. You find the root cause and fix it, and the CLI checks the result.
 
-> **Status:** pre-beta, under active development on the `beta` branch. The first five scenarios are published. There is no release yet, so install it with Go.
+> **Status:** beta. The first five scenarios are published. Commands and formats can still change.
 
 ## Install
 
-It needs [Docker](https://docs.docker.com/get-docker/) and Go 1.27.4 or later.
+It needs [Docker](https://docs.docker.com/get-docker/). All the files are on the [releases page](https://github.com/leetops/cli/releases).
+
+Linux and macOS. Change `linux_amd64` to `linux_arm64`, `darwin_arm64` (Apple silicon) or `darwin_amd64` (Intel) if you need it:
 
 ```sh
-go install github.com/leetops/cli/cmd/leetops@beta
+curl -fsSL https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_linux_amd64.tar.gz | tar -xz leetops
+sudo install leetops /usr/local/bin/
 ```
 
-If the shell does not find `leetops`, add Go's folder to the path: `export PATH="$PATH:$(go env GOPATH)/bin"`.
+Windows, in PowerShell. Open a new window when it ends:
+
+```powershell
+curl.exe -fsSLo leetops.zip https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_windows_amd64.zip
+Expand-Archive leetops.zip "$HOME\leetops" -Force
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\leetops", "User")
+```
+
+With Go 1.27.4 or later:
+
+```sh
+go install github.com/leetops/cli/cmd/leetops@v0.1.0-beta.1
+```
+
+To check where a file comes from: `gh attestation verify <file> --repo leetops/cli`.
 
 The scenarios are downloaded when you start them. To build them on your computer instead, follow the README of [`leetops/scenarios`](https://github.com/leetops/scenarios).
 
