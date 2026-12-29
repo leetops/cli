@@ -12,6 +12,7 @@ Linux and macOS. Change `linux_amd64` to `linux_arm64`, `darwin_arm64` (Apple si
 
 ```sh
 curl -fsSL https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_linux_amd64.tar.gz | tar -xz leetops
+sudo mkdir -p /usr/local/bin
 sudo install leetops /usr/local/bin/
 ```
 
