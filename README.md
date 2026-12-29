@@ -37,7 +37,8 @@ The scenarios are downloaded when you start them. To build them on your computer
 
 ```sh
 leetops list          # browse scenarios
-leetops start 0001    # open one, you land in a shell inside the broken system
+leetops brief 0001    # read the mission of one before you open it
+leetops start 0001    # open it, you land in a shell inside the broken system
 leetops check         # check your fix, then choose the root cause
 exit                  # leave the shell
 leetops stop          # close it and clean up
@@ -48,7 +49,7 @@ leetops stop          # close it and clean up
 | `leetops list` | List the scenarios. The solved ones are green |
 | `leetops start <id>` | Start a scenario from a clean container |
 | `leetops update` | Install the latest version, after checking its signature |
-| `leetops brief` | Read the mission again |
+| `leetops brief [id]` | Read the mission of the open scenario, or of any other |
 | `leetops check` | Check the fix. Exits with 1 while the scenario is broken |
 | `leetops hint` | Show the hints, one at a time |
 | `leetops shell` | Go back into the open scenario |

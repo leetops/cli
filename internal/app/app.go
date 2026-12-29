@@ -75,7 +75,7 @@ var groups = []struct {
 		{"update", "update", "help.update", 0, (*App).update},
 	}},
 	{"help.during", []command{
-		{"brief", "brief", "help.brief", 0, (*App).brief},
+		{"brief", "brief [id]", "help.brief", -1, (*App).brief},
 		{"check", "check", "help.check", 0, (*App).check},
 		{"hint", "hint", "help.hint", 0, (*App).hint},
 		{"shell", "shell", "help.shell", 0, (*App).openShell},

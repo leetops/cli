@@ -73,6 +73,7 @@ func (a *App) list(ctx context.Context, _ string) error {
 	u.Line()
 	u.Line(u.Dim(t("list.solved", "solved", solved, "total", len(index.Scenarios))))
 	if next != "" {
+		u.Line(u.Dim(t("list.read")), " leetops brief ", next)
 		u.Line(u.Dim(t("list.open")), " leetops start ", next)
 	}
 	return nil

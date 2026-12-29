@@ -14,12 +14,35 @@ import (
 	"github.com/leetops/cli/manifest"
 )
 
-func (a *App) brief(ctx context.Context, _ string) error {
+// brief shows the mission of the open scenario, or presents a published one
+// that the player may want to open.
+func (a *App) brief(ctx context.Context, arg string) error {
+	if arg != "" {
+		return a.preview(ctx, arg)
+	}
 	session, env, err := a.open(ctx)
 	if err != nil {
 		return err
 	}
 	a.printBrief(session, env)
+	return nil
+}
+
+func (a *App) preview(ctx context.Context, arg string) error {
+	p, err := a.published(ctx, arg)
+	if err != nil {
+		return err
+	}
+	u, t := a.ui, a.texts.T
+	text := p.In(a.texts.Language())
+	u.Line(u.Bold(p.ID + " " + ui.Clean(text.Title)))
+	u.Line(u.Dim(strings.Join([]string{
+		ui.Clean(p.Category), t("level." + string(p.Difficulty)), t("brief.minutes", "minutes", p.EstimatedMinutes),
+	}, ", ")))
+	u.Line()
+	u.Markdown(text.Brief)
+	u.Line()
+	u.Line(u.Dim(t("brief.open")), " leetops start ", p.ID)
 	return nil
 }
 

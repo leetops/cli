@@ -90,6 +90,29 @@ func TestCommandLine(t *testing.T) {
 	p.expect(1, "must be an https address", "", "list", "--catalog", "http://example.com")
 }
 
+// A mission can be read before the scenario is opened, without Docker and
+// without giving away the solution.
+func TestPreview(t *testing.T) {
+	p := newPlayer(t)
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	f := publish(t, dir)
+	for _, id := range []string{"1", "0001"} {
+		p.expect(0, "leetops start 0001", "", "brief", id, "--catalog", dir)
+	}
+	_, out := p.run("", "brief", "1", "--catalog", dir)
+	for _, want := range []string{f.Manifest.Title, f.Manifest.Category, "min"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is missing:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, f.Manifest.Hints[0]) || strings.Contains(out, f.Manifest.RootCause.Options[f.Manifest.RootCause.Answer]) {
+		t.Errorf("the solution is visible:\n%s", out)
+	}
+	p.expect(1, "leetops list", "", "brief", "9999", "--catalog", dir)
+	p.expect(1, "There is no open scenario", "", "brief")
+}
+
 func TestDamagedState(t *testing.T) {
 	p := newPlayer(t)
 	if err := os.WriteFile(filepath.Join(p.home, "session.json"), []byte("{"), 0o600); err != nil {
@@ -294,6 +317,14 @@ func TestContainerIsRestricted(t *testing.T) {
 func TestUnsignedImage(t *testing.T) {
 	needDocker(t)
 	p := newPlayer(t)
+	dir := t.TempDir()
+	publish(t, dir)
+	p.expect(1, "will not run: the image is not signed", "", "start", "1", "--catalog", dir)
+}
+
+// publish writes a catalog with one scenario whose image is not signed.
+func publish(t *testing.T, dir string) *scenario.Folder {
+	t.Helper()
 	f, err := scenario.Load("../../scenario/testdata/uploads-fail-after-deploy")
 	if err != nil {
 		t.Fatal(err)
@@ -302,12 +333,11 @@ func TestUnsignedImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "scenarios"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "scenarios", "0001.json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p.expect(1, "will not run: the image is not signed", "", "start", "1", "--catalog", dir)
+	return f
 }
