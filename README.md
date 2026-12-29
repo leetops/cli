@@ -2,7 +2,7 @@
 
 Command-line client for [LeetOps](https://github.com/leetops): troubleshooting challenges for DevOps, SRE and security engineers. Each scenario is a broken system that runs in Docker on your own machine. You find the root cause and fix it, and the CLI checks the result.
 
-> **Status:** pre-beta, under active development on the `beta` branch. No release and no published scenarios are available yet.
+> **Status:** pre-beta, under active development on the `beta` branch. The first five scenarios are published. There is no release yet, so install it with Go.
 
 ## Install
 
@@ -14,7 +14,7 @@ go install github.com/leetops/cli/cmd/leetops@beta
 
 If the shell does not find `leetops`, add Go's folder to the path: `export PATH="$PATH:$(go env GOPATH)/bin"`.
 
-Until the scenarios are published, build them on your computer as the README of [`leetops/scenarios`](https://github.com/leetops/scenarios) explains.
+The scenarios are downloaded when you start them. To build them on your computer instead, follow the README of [`leetops/scenarios`](https://github.com/leetops/scenarios).
 
 ## Play
 
@@ -46,7 +46,7 @@ One scenario is open at a time. `leetops start ./folder` plays a scenario that i
 | Option | Variable | Description |
 |---|---|---|
 | `--catalog` | `LEETOPS_CATALOG` | Address or folder of the catalog |
-| `--lang` | `LEETOPS_LANG` | Language. Only `en` for now |
+| `--lang` | `LEETOPS_LANG` | Language, `en` or `es`. English by default |
 | `--yes` | | Discard the open scenario without asking |
 | | `LEETOPS_HOME` | Folder of the local state, `~/.leetops` by default |
 
