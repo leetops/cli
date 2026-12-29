@@ -11,14 +11,14 @@ It needs [Docker](https://docs.docker.com/get-docker/). All the files are on the
 Linux and macOS. Change `linux_amd64` to `linux_arm64`, `darwin_arm64` (Apple silicon) or `darwin_amd64` (Intel) if you need it:
 
 ```sh
-curl -fsSL https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_linux_amd64.tar.gz | tar -xz leetops
+curl -fsSL https://github.com/leetops/cli/releases/download/v0.1.0-beta.2/leetops_0.1.0-beta.2_linux_amd64.tar.gz | tar -xz leetops
 sudo mkdir -p /usr/local/bin && sudo install leetops /usr/local/bin/
 ```
 
 Windows, in PowerShell. Open a new window when it ends:
 
 ```powershell
-curl.exe -fsSLo leetops.zip https://github.com/leetops/cli/releases/download/v0.1.0-beta.1/leetops_0.1.0-beta.1_windows_amd64.zip
+curl.exe -fsSLo leetops.zip https://github.com/leetops/cli/releases/download/v0.1.0-beta.2/leetops_0.1.0-beta.2_windows_amd64.zip
 Expand-Archive leetops.zip "$HOME\leetops" -Force
 [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\leetops", "User")
 ```
@@ -26,7 +26,7 @@ Expand-Archive leetops.zip "$HOME\leetops" -Force
 With Go 1.27.4 or later:
 
 ```sh
-go install github.com/leetops/cli/cmd/leetops@v0.1.0-beta.1
+go install github.com/leetops/cli/cmd/leetops@v0.1.0-beta.2
 ```
 
 To check where a file comes from: `gh attestation verify <file> --repo leetops/cli`.
