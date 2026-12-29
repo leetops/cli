@@ -527,10 +527,12 @@ func (a *App) postmortem(ctx context.Context, arg string) error {
 	if err != nil {
 		return a.sessionProblem()
 	}
-	if _, ok := progress[number(arg)]; !ok {
+	p, err := a.published(ctx, arg)
+	// Without a connection it is unknown whether the scenario exists, but it is
+	// certain that this player has not solved it.
+	if _, ok := progress[number(arg)]; !ok && (err == nil || errors.Is(err, catalog.ErrUnreachable)) {
 		return problem("postmortem.locked", "scenario", number(arg))
 	}
-	p, err := a.published(ctx, arg)
 	if err != nil {
 		return err
 	}

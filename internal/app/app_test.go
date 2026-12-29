@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,7 +87,6 @@ func TestCommandLine(t *testing.T) {
 	p.expect(1, "There is no open scenario", "", "check")
 	p.expect(1, "There is no open scenario", "", "hint")
 	p.expect(1, "Usage: leetops postmortem", "", "postmortem")
-	p.expect(1, "Solve 0001 first", "", "postmortem", "1")
 	p.expect(1, "must be an https address", "", "list", "--catalog", "http://example.com")
 }
 
@@ -111,6 +111,21 @@ func TestPreview(t *testing.T) {
 	}
 	p.expect(1, "leetops list", "", "brief", "9999", "--catalog", dir)
 	p.expect(1, "There is no open scenario", "", "brief")
+}
+
+func TestPostmortemOfAnotherScenario(t *testing.T) {
+	p := newPlayer(t)
+	dir := t.TempDir()
+	publish(t, dir)
+	p.expect(1, "Solve 0001 first", "", "postmortem", "1", "--catalog", dir)
+	for _, id := range []string{"000", "9999", "nginx"} {
+		p.expect(1, "There is no scenario "+id, "", "postmortem", id, "--catalog", dir)
+	}
+
+	// Nothing answers at this address.
+	server := httptest.NewServer(nil)
+	server.Close()
+	p.expect(1, "Solve 0001 first", "", "postmortem", "1", "--catalog", server.URL)
 }
 
 func TestDamagedState(t *testing.T) {
